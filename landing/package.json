@@ -1,0 +1,8 @@
+{
+  "name": "synq-landing",
+  "private": true,
+  "description": "Pre-launch waitlist site for Synq. Deploy as its own Vercel project with Root Directory set to landing.",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}
