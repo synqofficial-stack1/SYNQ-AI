@@ -108,7 +108,7 @@ export async function loadOnboarding(userId: string): Promise<OnboardingRow | nu
     const { data: profile } = await supabase.from('profiles').select('business_name').eq('id', userId).maybeSingle();
     legacy.businessName = profile?.business_name ?? '';
   }
-  const answers = draft && draft.updated_at > data.updated_at
+  const answers = draft && Date.parse(draft.updated_at) > Date.parse(data.updated_at)
     ? draft
     : saved ?? legacy ?? EMPTY_ONBOARDING_ANSWERS;
   return { ...answers, user_id: userId, required: data.required, status: data.status,

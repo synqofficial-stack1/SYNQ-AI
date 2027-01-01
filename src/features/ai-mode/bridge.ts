@@ -121,12 +121,15 @@ export function createBridge(userId: string) {
       }
       const { data, error } = await supabase.functions.invoke('chat', {
         signal: options?.signal ?? undefined,
-        body: { conversation_id: useExisting ? link.id : undefined, kind, context: { ai_mode: true }, message: latest?.content || 'Please analyse the attached files.',
+        body: { conversation_id: useExisting ? link.id : undefined, kind, context: { ai_mode: true }, message: latest?.content || (latest?.attachments?.length ? 'Please analyse the attached files.' : ''),
           initial_history: prior, attachments: latest?.attachments?.filter((a) => a.dataUrl).map((a) => ({ name: a.name, data_url: a.dataUrl })), work_context: String(body.context || '').slice(0, 4000) },
       });
       if (error) {
         const response = (error as { context?: Response }).context;
-        if (response?.status === 402) return Response.json(await response.json(), { status: 402 });
+        if (response?.status === 402) {
+          const payload = await response.json().catch(() => ({ error: 'Daily AI credit limit reached.' }));
+          return Response.json(payload, { status: 402 });
+        }
         return Response.json({ error: await errorDetail(error) }, { status: 502 });
       }
       if (!data?.reply || !data?.conversation_id) return Response.json({ error: 'The AI returned an empty reply. Try again.' }, { status: 502 });

@@ -8,6 +8,20 @@ const LINE = 'rgba(255, 255, 255, 0.55)';
 
 type IconProps = { size?: number; color?: string };
 
+export function UserIcon({ size = 20, color = LINE }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx={12} cy={8.25} r={3.75} stroke={color} strokeWidth={1.5} />
+      <Path
+        d="M4.75 19.25c1.6-3.3 4.35-5 7.25-5s5.65 1.7 7.25 5"
+        stroke={color}
+        strokeWidth={1.5}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 export function MailIcon({ size = 20, color = LINE }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

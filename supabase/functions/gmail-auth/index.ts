@@ -147,6 +147,8 @@ Deno.serve(async (req) => {
     if (body.action !== 'connect')
       return json({ error: 'Unknown Gmail action.' }, 400);
     const config = gmailConfiguration();
+    // Sweep abandoned OAuth handshakes so expired rows do not accumulate.
+    await db.from('outreach_oauth_states').delete().lt('expires_at', new Date().toISOString());
     const state = oauthNonce();
     const { error: saveError } = await db
       .from('outreach_oauth_states')

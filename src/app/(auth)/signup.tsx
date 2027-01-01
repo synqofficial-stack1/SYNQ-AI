@@ -13,6 +13,7 @@ import {
   EyeOffIcon,
   LockIcon,
   MailIcon,
+  UserIcon,
 } from '@/components/auth-icons';
 import { AccentColors } from '@/constants/theme';
 import {
@@ -150,7 +151,7 @@ export default function SignupScreen() {
         ) : null}
 
         <AuthField
-          icon={<MailIcon />}
+          icon={<UserIcon />}
           placeholder="Your full name"
           accessibilityLabel="Your full name"
           value={fullName}

@@ -124,5 +124,5 @@ export async function loadMyHistory(userId: string, limit = 100): Promise<Histor
     })),
   ];
 
-  return entries.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  return entries.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, limit);
 }

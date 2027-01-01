@@ -518,7 +518,8 @@ Deno.serve(async (req) => {
 
     const postQuery = retryPostId
       ? db.from('social_posts').update({ status: 'pending', title,
-        description, youtube_visibility: youtubeVisibility, caption, provider_ref: null, error: null }).eq('id', retryPostId)
+        description, youtube_visibility: youtubeVisibility, caption, provider_ref: null, error: null })
+        .eq('id', retryPostId).eq('status', 'failed').is('provider_post_id', null)
       : db.from('social_posts').insert({ user_id: user.id, video_id: videoId, media_id: mediaId, draft_id: body.draft_id ?? null,
         title, description, youtube_visibility: youtubeVisibility, platform, caption, status: 'pending' });
     const { data: post, error: insertError } = await postQuery.select('*').single();

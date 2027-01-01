@@ -257,7 +257,8 @@ export async function loadDashboard(rangeDays: DashboardRange): Promise<Dashboar
     });
     return days.map((day) => map.get(day.key) ?? 0);
   };
-  const postedInRange = posts.filter((row) => row.status === 'posted' && row.created_at >= startIso);
+  const startMs = start.getTime();
+  const postedInRange = posts.filter((row) => row.status === 'posted' && Date.parse(row.created_at) >= startMs);
 
   const recent: ActivityEntry[] = [
     ...recentTasks.map((row) => ({

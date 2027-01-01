@@ -59,7 +59,7 @@ export default function RootLayout() {
           }}
         >
           <PhoneFrame>
-            <Stack screenOptions={{ headerShown: false }} />
+            <Stack screenOptions={{ headerShown: false, title: 'Synq AI' }} />
           </PhoneFrame>
         </ThemeProvider>
       </WorkspaceProvider>

@@ -57,7 +57,8 @@ export default function PrivacyPolicyScreen() {
 
     <Section title="Who we share it with">
       <Body>• Supabase stores your account, workspace data and files, and runs our servers.</Body>
-      <Body>• Google processes your AI chats and attachments (Gemini) and video requests (Veo). If you use business search, your search goes to Google Places.</Body>
+      <Body>• Google processes your AI chats and attachments (Gemini). If you use business search, your search goes to Google Places.</Body>
+      <Body>• fal.ai processes the video generation prompts you submit in Marketing (Seedance 2.0).</Body>
       <Body>• Pollinations processes the text prompts for images you ask Synq to create.</Body>
       <Body>• Gmail sends the email duties you approve, from your own address. Synq then reads only the replies in those email threads, to show you who answered.</Body>
       <Body>• YouTube, Instagram, X and LinkedIn receive content only when you connect them and approve a post.</Body>

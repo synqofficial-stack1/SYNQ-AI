@@ -242,11 +242,11 @@ async function snapshot(db: SupabaseClient) {
     .sort((a, b) => (b.lastSignInAt ?? '').localeCompare(a.lastSignInAt ?? ''));
 
   const activeUsers = (days: number) => {
-    const cutoff = since(days);
+    const cutoff = Date.parse(since(days));
     return users.filter(
       (user) =>
-        (user.lastActivityAt && user.lastActivityAt > cutoff) ||
-        (user.lastSignInAt && user.lastSignInAt > cutoff)
+        (user.lastActivityAt && Date.parse(user.lastActivityAt) > cutoff) ||
+        (user.lastSignInAt && Date.parse(user.lastSignInAt) > cutoff)
     ).length;
   };
 
@@ -254,19 +254,21 @@ async function snapshot(db: SupabaseClient) {
   const failedTasks = tasks.filter((row) => str(row, 'status') === 'failed').length;
   const completedTasks = tasks.filter((row) => str(row, 'status') === 'completed').length;
   const totalActions = tasks.length + messages.length + calls.length + videos.length;
+  const cutoff30 = Date.parse(since(30));
+  const cutoff7 = Date.parse(since(7));
 
   const overview = {
     users: users.length,
     activeUsers7d: activeUsers(7),
     activeUsers30d: activeUsers(30),
-    newUsers30d: users.filter((user) => user.createdAt > since(30)).length,
+    newUsers30d: users.filter((user) => Date.parse(user.createdAt) > cutoff30).length,
     totalActions,
     actions7d: [
       ...tasks.map((row) => str(row, 'created_at')),
       ...messages.map((row) => str(row, 'created_at')),
       ...calls.map((row) => str(row, 'created_at')),
       ...videos.map((row) => str(row, 'created_at')),
-    ].filter((iso) => iso && iso > since(7)).length,
+    ].filter((iso) => iso && Date.parse(iso) > cutoff7).length,
     tasks: tasks.length,
     completedTasks,
     failedTasks,
@@ -406,8 +408,12 @@ async function snapshot(db: SupabaseClient) {
   const completedTaskRows = tasks.filter((row) => str(row, 'status') === 'completed');
   const failedTaskRows = tasks.filter((row) => str(row, 'status') === 'failed');
   const placesProspects = prospects.filter((row) => String(row.source ?? '').includes('places'));
+  const cutoff1 = Date.parse(since(1));
   const within24h = (rows: Row[], key: string) =>
-    rows.filter((row) => (str(row, key) ?? '') > since(1)).length;
+    rows.filter((row) => {
+      const value = str(row, key);
+      return value ? Date.parse(value) > cutoff1 : false;
+    }).length;
 
   const integrations: Integration[] = [
     integrationFrom('gemini', 'Google Gemini', 'Every AI reply, task and classification', ['GEMINI_API_KEY'], {
@@ -428,12 +434,18 @@ async function snapshot(db: SupabaseClient) {
         note: '',
       }
     ),
-    integrationFrom('veo', 'Google Veo', 'Marketing video generation', ['GEMINI_API_KEY'], {
-      lastOkAt: latest(readyVideos, 'updated_at'),
-      lastFailAt: latest(failedVideos, 'updated_at'),
-      failures24h: within24h(failedVideos, 'updated_at'),
-      note: '',
-    }),
+    integrationFrom(
+      'fal_video',
+      'fal.ai (Seedance 2.0)',
+      'Marketing video generation',
+      [hasSecret('FAL_AI_API_KEY') || !hasSecret('FAL_KEY') ? 'FAL_AI_API_KEY' : 'FAL_KEY'],
+      {
+        lastOkAt: latest(readyVideos, 'updated_at'),
+        lastFailAt: latest(failedVideos, 'updated_at'),
+        failures24h: within24h(failedVideos, 'updated_at'),
+        note: '',
+      }
+    ),
     integrationFrom('places', 'Google Places', 'Finding businesses to call', ['GOOGLE_PLACES_API_KEY'], {
       lastOkAt: latest(placesProspects, 'created_at'),
       lastFailAt: null,
@@ -468,21 +480,8 @@ async function snapshot(db: SupabaseClient) {
     {
       id: 'revenue',
       title: 'Revenue and billing',
-      reason: 'No payment provider is connected and there is no subscription, invoice or plan table.',
-      needed: 'A billing provider (e.g. Stripe) plus a subscriptions table written by its webhook.',
-    },
-    {
-      id: 'organizations',
-      title: 'Organizations',
-      reason:
-        'Synq has no organisation, team or workspace table. One account is one workspace, so the account count is also the workspace count.',
-      needed: 'An organizations table plus membership rows, and user_id → org_id on every existing table.',
-    },
-    {
-      id: 'automations',
-      title: 'Automations',
-      reason: 'Nothing in Synq runs on a schedule. There is no scheduler, no job queue and no automations table.',
-      needed: 'A scheduled-jobs table plus a runner (pg_cron or a scheduled Edge Function).',
+      reason: 'No payment provider is connected yet; upgrades are currently handled manually.',
+      needed: 'A billing provider (e.g. Stripe or Razorpay) webhook updating company_subscriptions.',
     },
   ];
 
@@ -554,14 +553,22 @@ async function feed(db: SupabaseClient, limit: number, severity: string | null) 
 async function search(db: SupabaseClient, term: string) {
   const query = term.trim();
   if (query.length < 2) return { results: [] };
-  const like = `%${query.replace(/[%_]/g, (match) => `\\${match}`)}%`;
+  const like = `%${query.replace(/[\\%_]/g, (match) => `\\${match}`)}%`;
 
-  const [{ data: userList }, leads, events, runs] = await Promise.all([
+  const [{ data: userList }, leadsByName, leadsByCompany, events, runs] = await Promise.all([
     db.auth.admin.listUsers({ page: 1, perPage: 1000 }),
-    db.from('leads').select('id, user_id, name, company, phone, status').or(`name.ilike.${like},company.ilike.${like}`).limit(10),
+    db.from('leads').select('id, user_id, name, company, phone, status').ilike('name', like).limit(10),
+    db.from('leads').select('id, user_id, name, company, phone, status').ilike('company', like).limit(10),
     db.from('events').select('id, user_id, kind, summary, severity, created_at').ilike('summary', like).order('created_at', { ascending: false }).limit(10),
     db.from('sales_runs').select('id, user_id, status, request').ilike('request', like).limit(5),
   ]);
+  const seenLeads = new Set<string>();
+  const leadsData = [...((leadsByName.data ?? []) as Row[]), ...((leadsByCompany.data ?? []) as Row[])].filter((row) => {
+    const id = String(row.id);
+    if (seenLeads.has(id)) return false;
+    seenLeads.add(id);
+    return true;
+  }).slice(0, 10);
 
   const lower = query.toLowerCase();
   const users = (userList?.users ?? [])
@@ -572,7 +579,7 @@ async function search(db: SupabaseClient, term: string) {
   return {
     results: [
       ...users,
-      ...((leads.data ?? []) as Row[]).map((row) => ({
+      ...leadsData.map((row) => ({
         kind: 'lead' as const,
         id: String(row.id),
         title: String(row.name ?? row.company ?? 'Lead'),
