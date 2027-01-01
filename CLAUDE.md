@@ -473,6 +473,7 @@ use the Supabase MCP tools instead.
 - Server-side prompt resolution (never accept a system prompt from the client).
 - `src/lib/supabase.ts` platform storage branch and `detectSessionInUrl` on web only.
 - `metro.config.js` package-exports workaround.
+- Responsive viewport layout: laptop/desktop screens (`>= 900px`) must always show the full-screen desktop layout (never wrapped in a fixed phone-sized frame), and phone/narrow screens must show the compact mobile layout.
 - `run-task` and the `tasks`/History flow (explicitly kept even though the chat flow superseded it).
 - The auth route guards and `reset-password` living outside the `(auth)` group.
 
