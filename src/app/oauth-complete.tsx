@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -14,13 +14,18 @@ import { OAUTH_CHANNEL, type OAuthMessage } from '@/lib/social';
 // It sits outside the (app) group so the session guard cannot bounce it to the
 // login screen mid-handshake.
 
+const subscribeHydrated = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
+
 export default function OAuthCompleteScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ platform?: string; status?: string; message?: string }>();
   const platform = params.platform ? String(params.platform) : '';
   const connected = params.status === 'connected';
   const message = params.message ? String(params.message) : '';
-  const isFullPagePlugin = Platform.OS === 'web' && typeof window !== 'undefined'
+  const hydrated = useSyncExternalStore(subscribeHydrated, getClientHydrated, getServerHydrated);
+  const isFullPagePlugin = hydrated && Platform.OS === 'web' && typeof window !== 'undefined'
     && (platform === 'youtube' || platform === 'instagram') && !window.opener;
 
   useEffect(() => {

@@ -1,4 +1,4 @@
-import { createContext, useContext, type ReactNode } from 'react';
+import { createContext, useContext, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -14,6 +14,10 @@ const FRAME_BORDER = 10;
 /** Below this window width the app is simply full-screen, as on a phone. */
 const FRAME_MIN_WINDOW = 600;
 
+const subscribeHydrated = () => () => {};
+const getClientHydrated = () => true;
+const getServerHydrated = () => false;
+
 const FrameWidthContext = createContext<number | null>(null);
 
 /** The width the layout should use: the phone frame's inner width when framed, else the window's. */
@@ -26,20 +30,27 @@ export function useLayoutWidth(): number {
 export function PhoneFrame({ children }: { children: ReactNode }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
-  const framed = Platform.OS === 'web' && width >= FRAME_MIN_WINDOW;
-
-  if (!framed) return <>{children}</>;
+  // Defer framing until after hydration so static SSR and the first client
+  // render match (avoiding React hydration error #418), and keep the same View
+  // wrapper structure so children never remount when the frame activates.
+  const hydrated = useSyncExternalStore(subscribeHydrated, getClientHydrated, getServerHydrated);
+  const framed = hydrated && Platform.OS === 'web' && width >= FRAME_MIN_WINDOW;
 
   return (
-    <FrameWidthContext.Provider value={FRAME_WIDTH - FRAME_BORDER * 2}>
-      <View style={styles.surround}>
-        <View style={[styles.device, { backgroundColor: theme.background }]}>{children}</View>
+    <FrameWidthContext.Provider value={framed ? FRAME_WIDTH - FRAME_BORDER * 2 : null}>
+      <View style={framed ? styles.surround : styles.unframed}>
+        <View style={framed ? [styles.device, { backgroundColor: theme.background }] : styles.unframed}>
+          {children}
+        </View>
       </View>
     </FrameWidthContext.Provider>
   );
 }
 
 const styles = StyleSheet.create({
+  unframed: {
+    flex: 1,
+  },
   surround: {
     flex: 1,
     alignItems: 'center',
