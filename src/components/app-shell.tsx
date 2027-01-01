@@ -257,10 +257,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       collapsed={inDrawer ? false : collapsed}
       onToggleCollapsed={inDrawer ? undefined : toggleCollapsed}
       onNavigate={() => setDrawerOpen(false)}
-      onUpgrade={() => {
-        setDrawerOpen(false);
-        router.push('/upgrade');
-      }}
       userName={userName}
       userRole={userRole}
     />

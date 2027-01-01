@@ -5,17 +5,13 @@ import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import {
-  ArrowIcon,
-  BuildingIcon,
   ChartIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   CrownIcon,
-  ClockIcon,
   GearIcon,
   HomeIcon,
   MegaphoneIcon,
-  PuzzleIcon,
   type IconProps,
 } from '@/components/icons';
 import { Avatar, transition } from '@/components/ui';
@@ -23,9 +19,9 @@ import { SidebarCollapsedWidth, SidebarColors, SidebarWidth } from '@/constants/
 import { isAdmin } from '@/lib/admin';
 import { supabase } from '@/lib/supabase';
 
-// The global navigation: the departments, then quick access to the team and
-// the person's own history. Settings and help live behind the gear beside the
-// person's name, so they are not repeated here. Every entry opens a real page.
+// The global navigation: the main workspace departments. Company, Plugins,
+// History and Subscription live inside Settings (behind the gear beside the
+// person's name). Every entry opens a real page.
 //
 // The counts beside Sales and Marketing are live: meetings still to come, and
 // marketing drafts not yet published. A count of zero is not shown, so a badge
@@ -57,7 +53,6 @@ type NavEntry = {
 
 const DEPARTMENTS: NavEntry[] = [
   { label: 'Dashboard', path: '/', icon: HomeIcon, tag: 'Home', matches: (p) => p === '/' },
-  { label: 'Company', path: '/company', icon: BuildingIcon },
   {
     label: 'Sales',
     path: '/sales',
@@ -66,11 +61,6 @@ const DEPARTMENTS: NavEntry[] = [
     matches: (p) => ['/sales', '/import-leads', '/cold-call', '/follow-ups'].includes(p),
   },
   { label: 'Marketing', path: '/marketing', icon: MegaphoneIcon, badge: 'marketing' },
-  { label: 'Plugins', path: '/plugins', icon: PuzzleIcon, matches: (p) => p.startsWith('/plugins') },
-];
-
-const QUICK_ACCESS: NavEntry[] = [
-  { label: 'History', path: '/history', icon: ClockIcon, matches: (p) => p.startsWith('/history') },
 ];
 
 const BADGE_LABEL: Record<Badge, (count: number) => string> = {
@@ -166,29 +156,14 @@ function NavItem({
   );
 }
 
-function SectionLabel({ title, collapsed }: { title: string; collapsed: boolean }) {
-  return (
-    <View style={styles.section}>
-      <View style={styles.separator} />
-      {collapsed ? null : (
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          {title}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 export function Sidebar({
   onNavigate,
-  onUpgrade,
   collapsed = false,
   onToggleCollapsed,
   userName,
   userRole,
 }: {
   onNavigate?: () => void;
-  onUpgrade: () => void;
   collapsed?: boolean;
   /** Absent in the phone drawer, which closes instead of collapsing. */
   onToggleCollapsed?: () => void;
@@ -290,54 +265,7 @@ export function Sidebar({
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <View style={styles.group}>{departments.map(item)}</View>
-
-        <SectionLabel title="Quick access" collapsed={collapsed} />
-        <View style={styles.group}>{QUICK_ACCESS.map(item)}</View>
-
       </ScrollView>
-
-      {collapsed ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Synq Pro: see plans"
-          onPress={onUpgrade}
-          style={({ hovered }) => [styles.proCollapsed, transition, hovered && { backgroundColor: SidebarColors.hover }]}
-        >
-          <CrownIcon size={19} color={SidebarColors.accent} />
-        </Pressable>
-      ) : (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Synq Pro: unlock more departments and advanced features. See plans"
-          onPress={onUpgrade}
-          style={({ hovered }) => [styles.pro, transition, hovered && styles.proHover]}
-        >
-          <LinearGradient
-            colors={['rgba(255, 212, 90, 0.16)', 'rgba(255, 212, 90, 0.04)']}
-            start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 1 }}
-            style={styles.proFill}
-            pointerEvents="none"
-          />
-          {/* The gold sweep in the corner, clipped to the card. */}
-          <View style={styles.proSweepClip} pointerEvents="none">
-            <LinearGradient
-              colors={['rgba(255, 212, 90, 0)', 'rgba(255, 212, 90, 0.55)', 'rgba(255, 212, 90, 0)']}
-              start={{ x: 0, y: 0.5 }}
-              end={{ x: 1, y: 0.5 }}
-              style={styles.proSweep}
-            />
-          </View>
-          <CrownIcon size={20} color={SidebarColors.accent} />
-          <View style={styles.proText}>
-            <Text style={styles.proTitle}>Synq Pro</Text>
-            <Text style={styles.proBody}>Unlock more departments and advanced features.</Text>
-          </View>
-          <View style={styles.proArrow}>
-            <ArrowIcon size={15} color="#171717" />
-          </View>
-        </Pressable>
-      )}
 
       <View style={[styles.profile, collapsed && styles.profileCollapsed]}>
         <View>
@@ -406,9 +334,6 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { gap: 6, paddingBottom: 4 },
   group: { gap: 3 },
-  section: { gap: 10, paddingTop: 8, paddingBottom: 2 },
-  separator: { height: 1, backgroundColor: SidebarColors.border, marginHorizontal: 6 },
-  sectionLabel: { color: '#8A8578', fontSize: 11, fontWeight: '600', letterSpacing: 2.2, textTransform: 'uppercase', paddingLeft: 12 },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -450,32 +375,6 @@ const styles = StyleSheet.create({
   },
   badgeText: { color: SidebarColors.text, fontSize: 12, fontWeight: '700' },
   badgeDot: { position: 'absolute', top: 9, right: 12, width: 7, height: 7, borderRadius: 4, backgroundColor: SidebarColors.accent },
-  pro: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    padding: 14,
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: 'rgba(255, 212, 90, 0.4)',
-    overflow: 'hidden',
-  },
-  proHover: { borderColor: 'rgba(255, 212, 90, 0.7)' },
-  proFill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  proSweepClip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, overflow: 'hidden' },
-  proSweep: { position: 'absolute', right: -40, bottom: 14, width: 170, height: 2, transform: [{ rotate: '-24deg' }] },
-  proText: { flex: 1, gap: 3 },
-  proTitle: { color: SidebarColors.accent, fontSize: 16, fontWeight: '700' },
-  proBody: { color: SidebarColors.textSecondary, fontSize: 12.5, lineHeight: 17 },
-  proArrow: { width: 28, height: 28, borderRadius: 14, backgroundColor: SidebarColors.accent, alignItems: 'center', justifyContent: 'center' },
-  proCollapsed: {
-    height: 44,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 212, 90, 0.28)',
-  },
   profile: {
     flexDirection: 'row',
     alignItems: 'center',

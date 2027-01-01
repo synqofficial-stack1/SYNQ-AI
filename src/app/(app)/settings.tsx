@@ -6,6 +6,7 @@ import { DeleteAccountPanel } from '@/components/delete-account-panel';
 import {
   BuildingIcon,
   ChevronRightIcon,
+  ClockIcon,
   CreditCardIcon,
   ExternalLinkIcon,
   HelpIcon,
@@ -15,6 +16,7 @@ import {
   MonitorIcon,
   MoonIcon,
   PaletteIcon,
+  PuzzleIcon,
   ShieldIcon,
   SunIcon,
   TrashIcon,
@@ -61,14 +63,16 @@ import { openWhatsAppSupport, SUPPORT_PHONE } from '@/lib/support';
 // rather than drawn as switches that do nothing. Account deletion is kept in a
 // separate danger zone at the very end, away from routine profile controls.
 
-type SectionKey = 'profile' | 'workspace' | 'security' | 'appearance' | 'billing' | 'help' | 'danger';
+type SectionKey = 'profile' | 'workspace' | 'plugins' | 'history' | 'billing' | 'security' | 'appearance' | 'help' | 'danger';
 
 const SECTIONS: { key: SectionKey; label: string; icon: ComponentType<IconProps> }[] = [
   { key: 'profile', label: 'Profile', icon: UserIcon },
-  { key: 'workspace', label: 'Workspace & Company', icon: BuildingIcon },
+  { key: 'workspace', label: 'Company', icon: BuildingIcon },
+  { key: 'plugins', label: 'Plugins', icon: PuzzleIcon },
+  { key: 'history', label: 'History', icon: ClockIcon },
+  { key: 'billing', label: 'Subscription', icon: CreditCardIcon },
   { key: 'security', label: 'Security & Privacy', icon: ShieldIcon },
   { key: 'appearance', label: 'Appearance', icon: PaletteIcon },
-  { key: 'billing', label: 'Plan & Credits', icon: CreditCardIcon },
   { key: 'help', label: 'Help & About', icon: HelpIcon },
   { key: 'danger', label: 'Delete account', icon: TrashIcon },
 ];
@@ -471,11 +475,33 @@ export default function SettingsScreen() {
     </View>
   );
 
+  const pluginsCard = (
+    <View key="plugins" onLayout={(event) => onCardLayout('plugins', event)}>
+      <Card>
+        <SectionHeader title="Plugins" subtitle="Connect your social accounts for publishing." />
+        <View style={[styles.list, { borderColor: theme.border }]}>
+          <ActionRow icon={PuzzleIcon} label="Manage plugins (YouTube, Instagram, X)" onPress={() => router.push('/plugins')} divider={false} />
+        </View>
+      </Card>
+    </View>
+  );
+
+  const historyCard = (
+    <View key="history" onLayout={(event) => onCardLayout('history', event)}>
+      <Card>
+        <SectionHeader title="History" subtitle="Review your past chats, emails, meetings, posts and reports." />
+        <View style={[styles.list, { borderColor: theme.border }]}>
+          <ActionRow icon={ClockIcon} label="Open history" onPress={() => router.push('/history')} divider={false} />
+        </View>
+      </Card>
+    </View>
+  );
+
   const remainingShare = usage && usage.limit > 0 ? usage.remaining / usage.limit : 0;
   const billingCard = (
     <View key="billing" onLayout={(event) => onCardLayout('billing', event)}>
       <Card>
-        <SectionHeader title="Plan & Credits" subtitle="Your plan and today's AI credits." />
+        <SectionHeader title="Subscription & Credits" subtitle="Your plan and today's AI credits." />
         <View style={styles.planRow}>
           <View style={styles.identityText}>
             <ThemedText type="cardTitle">Free plan</ThemedText>
@@ -576,10 +602,10 @@ export default function SettingsScreen() {
 
   const columns = twoColumns
     ? [
-        [profileCard, securityCard, helpCard],
-        [workspaceCard, appearanceCard, billingCard],
+        [profileCard, pluginsCard, securityCard, helpCard],
+        [workspaceCard, historyCard, billingCard, appearanceCard],
       ]
-    : [[profileCard, workspaceCard, securityCard, appearanceCard, billingCard, helpCard]];
+    : [[profileCard, workspaceCard, pluginsCard, historyCard, billingCard, securityCard, appearanceCard, helpCard]];
 
   const nav = (
     <View
