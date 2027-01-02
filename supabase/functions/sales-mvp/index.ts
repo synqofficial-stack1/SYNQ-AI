@@ -2,13 +2,10 @@
 //
 // Implements the 3-step MVP Sales workflow:
 //   1. Find local businesses via Google Places API (New) — capped at 20 leads/day.
-//   2. Prepare / send WhatsApp Business outreach via PlugKit (autonomous default
-//      or require-approval toggle). Never fabricates leads or simulated sends.
-//   3. Follow-ups (24h & 72h, max 2), permanent STOP opt-out suppression, and
-//      founder feedback for soft "Not interested" rejections.
-//
-// Server-side daily caps: 20 leads/day, 50 AI replies/day per user.
+//   2. Qualify and queue opted-in leads after review.
+//   3. Check PlugKit conversations and deliver up to two scheduled follow-ups.
 
+import { qualifyLead } from './delivery.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const CORS = {
@@ -223,7 +220,7 @@ Deno.serve(async (req) => {
           .from('wa_messages')
           .select('*')
           .eq('user_id', user.id)
-          .order('created_at', { ascending: true })
+          .order('created_at', { ascending: false })
           .limit(500),
         admin
           .from('wa_suppressions')
@@ -235,7 +232,7 @@ Deno.serve(async (req) => {
         ...meta,
         campaigns: campaignsRes.data ?? [],
         leads: leadsRes.data ?? [],
-        messages: messagesRes.data ?? [],
+        messages: (messagesRes.data ?? []).reverse(),
         suppressedCount: (suppressionsRes.data ?? []).length,
       });
     }
@@ -245,7 +242,7 @@ Deno.serve(async (req) => {
       const location = String(body.location ?? '').trim();
       const category = String(body.category ?? '').trim();
       const templateName = String(body.templateName ?? '').trim() || null;
-      const mode = body.mode === 'approval' ? 'approval' : 'autonomous';
+      const mode = 'approval';
       const requested = Number(body.maxLeads ?? DAILY_LEAD_CAP);
       const maxLeads = Number.isFinite(requested)
         ? Math.max(1, Math.min(DAILY_LEAD_CAP, Math.round(requested)))
@@ -298,18 +295,12 @@ Deno.serve(async (req) => {
       const query = [category || offer, 'in', location].join(' ').trim();
       const places = await searchGooglePlaces(placesKey, query, targetCount);
 
-      const { data: suppressedRows } = await admin
+      const { data: suppressedRows, error: suppressionError } = await admin
         .from('wa_suppressions')
         .select('phone_digits')
         .eq('user_id', user.id);
+      if (suppressionError) throw new Error(suppressionError.message);
       const suppressed = new Set((suppressedRows ?? []).map((r) => r.phone_digits));
-
-      const campaignBlockedReason =
-        mode === 'autonomous' && !meta.readiness.whatsappConnected
-          ? 'Connect your WhatsApp Business account in Settings → Connected Accounts (PlugKit) to send first DMs.'
-          : mode === 'autonomous' && !templateName
-            ? 'Add an approved Meta WhatsApp message template name to send business-initiated first DMs.'
-            : null;
 
       const { data: campaign, error: campErr } = await admin
         .from('wa_campaigns')
@@ -319,8 +310,7 @@ Deno.serve(async (req) => {
           location: location.slice(0, 160),
           category: category ? category.slice(0, 120) : null,
           mode,
-          status: campaignBlockedReason ? 'blocked' : 'active',
-          blocked_reason: campaignBlockedReason,
+          status: 'active',
           template_name: templateName,
           max_leads: targetCount,
         })
@@ -336,15 +326,7 @@ Deno.serve(async (req) => {
           if (!businessName) return null;
           if (digits && suppressed.has(digits)) return null;
           const personalized = draftTemplate.replaceAll('{{business_name}}', businessName);
-          let leadStatus = mode === 'approval' ? 'needs_approval' : 'ready';
-          let leadError: string | null = null;
-          if (!phone) {
-            leadStatus = 'blocked';
-            leadError = 'No phone number listed on Google Maps.';
-          } else if (mode === 'autonomous' && campaignBlockedReason) {
-            leadStatus = 'blocked';
-            leadError = campaignBlockedReason;
-          }
+          const leadStatus = 'needs_approval';
           return {
             user_id: user.id,
             campaign_id: campaign.id,
@@ -356,72 +338,35 @@ Deno.serve(async (req) => {
             place_id: place.id ?? null,
             first_dm_draft: personalized,
             status: leadStatus,
-            error: leadError,
           };
         })
         .filter((row): row is NonNullable<typeof row> => row !== null);
 
-      if (leadRows.length > 0) {
-        const { error: leadErr } = await admin.from('wa_leads').insert(leadRows);
-        if (leadErr) throw new Error(leadErr.message);
-      }
+      const { data: count, error: leadErr } = await admin.rpc('wa_add_discovered_leads', {
+        p_owner: user.id, p_campaign: campaign.id, p_rows: leadRows,
+      });
+      if (leadErr) throw new Error(leadErr.message);
+      const leadsCreated = count ?? 0;
 
       return json({
         campaign,
         draftTemplate,
-        leadsCreated: leadRows.length,
-        blocked: Boolean(campaignBlockedReason),
+        leadsCreated,
+        blocked: false,
         message:
-          leadRows.length === 0
-            ? 'No matching businesses with unsuppressed numbers were returned from Google Maps.'
-            : campaignBlockedReason ?? `Found ${leadRows.length} leads from Google Maps.`,
+          leadsCreated === 0
+            ? 'No eligible businesses were added. Check your search and remaining daily lead limit.'
+            : `Found ${leadsCreated} leads from Google Maps.`,
       });
     }
 
-    if (action === 'update_campaign_mode') {
-      const campaignId = String(body.campaignId ?? '').trim();
-      const mode = body.mode === 'approval' ? 'approval' : 'autonomous';
-      if (!campaignId) return json({ error: 'Missing campaignId.' }, 400);
-      const { error } = await admin
-        .from('wa_campaigns')
-        .update({ mode, updated_at: new Date().toISOString() })
-        .eq('id', campaignId)
-        .eq('user_id', user.id);
-      if (error) throw new Error(error.message);
-      return json({ ok: true, mode });
-    }
-
     if (action === 'approve_lead') {
-      const leadId = String(body.leadId ?? '').trim();
-      if (!leadId) return json({ error: 'Missing leadId.' }, 400);
-      const draft = typeof body.firstDmDraft === 'string' ? body.firstDmDraft.trim().slice(0, 1000) : undefined;
-      const meta = await loadReadinessAndCaps();
-      const { data: lead } = await admin
-        .from('wa_leads')
-        .select('id, phone, status')
-        .eq('id', leadId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (!lead) return json({ error: 'Lead not found.' }, 404);
-      if (lead.status === 'stopped') return json({ error: 'This number opted out (STOP) and cannot be messaged.' }, 409);
-
-      const nextStatus = !lead.phone ? 'blocked' : meta.readiness.whatsappConnected ? 'ready' : 'blocked';
-      const nextError = !lead.phone
-        ? 'No phone number listed on Google Maps.'
-        : !meta.readiness.whatsappConnected
-          ? 'Connect WhatsApp Business in Settings → Connected Accounts (PlugKit) to send.'
-          : null;
-
-      const patch: Record<string, unknown> = {
-        status: nextStatus,
-        error: nextError,
-        updated_at: new Date().toISOString(),
-      };
-      if (draft !== undefined) patch.first_dm_draft = draft;
-
-      const { error } = await admin.from('wa_leads').update(patch).eq('id', lead.id).eq('user_id', user.id);
-      if (error) throw new Error(error.message);
-      return json({ ok: true, status: nextStatus, error: nextError });
+      try {
+        await qualifyLead(admin, user.id, body);
+      } catch (error) {
+        return json({ error: error instanceof Error ? error.message : 'Could not qualify this lead.' }, 409);
+      }
+      return json({ ok: true, status: 'ready' });
     }
 
     if (action === 'pause_lead') {
@@ -432,6 +377,7 @@ Deno.serve(async (req) => {
         .update({ status: 'paused', next_followup_at: null, updated_at: new Date().toISOString() })
         .eq('id', leadId)
         .eq('user_id', user.id);
+      if (error?.code === 'PT409') return json({ error: error.message }, 409);
       if (error) throw new Error(error.message);
       return json({ ok: true });
     }
@@ -441,19 +387,27 @@ Deno.serve(async (req) => {
       if (!leadId) return json({ error: 'Missing leadId.' }, 400);
       const { data: lead } = await admin
         .from('wa_leads')
-        .select('id, status')
+        .select('id, status, qualified_at, first_sent_at, followup_count, delivery_platform')
         .eq('id', leadId)
         .eq('user_id', user.id)
         .maybeSingle();
       if (!lead) return json({ error: 'Lead not found.' }, 404);
-      if (lead.status === 'stopped') {
-        return json({ error: 'Opted-out (STOP) numbers are permanently suppressed.' }, 409);
-      }
+      if (lead.status !== 'paused') return json({ error: 'Only paused leads can resume.' }, 409);
+      const shortWindow = ['instagram', 'facebook', 'messenger'].includes(lead.delivery_platform);
+      const schedule = shortWindow ? [4, 12] : [24, 72];
+      const delayHours = schedule[lead.followup_count];
       const { error } = await admin
         .from('wa_leads')
-        .update({ status: 'needs_approval', updated_at: new Date().toISOString() })
+        .update({
+          status: lead.first_sent_at ? 'sent' : lead.qualified_at ? 'ready' : 'needs_approval',
+          next_followup_at: lead.first_sent_at && lead.followup_count < 2
+            ? new Date(Date.parse(lead.first_sent_at) + delayHours * 3_600_000).toISOString()
+            : null,
+          updated_at: new Date().toISOString(),
+        })
         .eq('id', leadId)
-        .eq('user_id', user.id);
+        .eq('user_id', user.id).eq('status', 'paused');
+      if (error?.code === 'PT409') return json({ error: error.message }, 409);
       if (error) throw new Error(error.message);
       return json({ ok: true });
     }
@@ -461,28 +415,14 @@ Deno.serve(async (req) => {
     if (action === 'stop_lead') {
       const leadId = String(body.leadId ?? '').trim();
       if (!leadId) return json({ error: 'Missing leadId.' }, 400);
-      const { data: lead } = await admin
-        .from('wa_leads')
-        .select('id, phone')
-        .eq('id', leadId)
-        .eq('user_id', user.id)
-        .maybeSingle();
-      if (!lead) return json({ error: 'Lead not found.' }, 404);
-
-      const digits = normalizePhoneDigits(lead.phone);
-      if (digits) {
-        await admin.from('wa_suppressions').upsert(
-          { user_id: user.id, phone_digits: digits, reason: 'stop' },
-          { onConflict: 'user_id,phone_digits' },
-        );
-      }
-      const { error } = await admin
-        .from('wa_leads')
-        .update({ status: 'stopped', next_followup_at: null, updated_at: new Date().toISOString() })
-        .eq('id', lead.id)
-        .eq('user_id', user.id);
+      const { data: suppressed, error } = await admin.rpc('wa_stop_lead', {
+        p_owner: user.id,
+        p_lead: leadId,
+      });
+      if (error?.code === 'PT409') return json({ error: error.message }, 409);
       if (error) throw new Error(error.message);
-      return json({ ok: true, suppressed: Boolean(digits) });
+      if (suppressed === null) return json({ error: 'Lead not found.' }, 404);
+      return json({ ok: true, suppressed });
     }
 
     if (action === 'mark_not_interested') {
@@ -499,6 +439,7 @@ Deno.serve(async (req) => {
         })
         .eq('id', leadId)
         .eq('user_id', user.id);
+      if (error?.code === 'PT409') return json({ error: error.message }, 409);
       if (error) throw new Error(error.message);
       return json({ ok: true });
     }
@@ -522,6 +463,7 @@ Deno.serve(async (req) => {
         })
         .eq('id', leadId)
         .eq('user_id', user.id);
+      if (error?.code === 'PT409') return json({ error: error.message }, 409);
       if (error) throw new Error(error.message);
       return json({ ok: true });
     }

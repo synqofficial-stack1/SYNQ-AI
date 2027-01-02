@@ -30,6 +30,7 @@ export type WaLeadStatus =
 export type WaLead = {
   id: string;
   campaign_id: string;
+  qualified_at?: string | null;
   business_name: string;
   phone: string | null;
   address: string | null;
@@ -121,19 +122,14 @@ export function createSalesCampaign(input: {
   return callSalesMvp({ action: 'create_campaign', ...input });
 }
 
-export function updateSalesCampaignMode(campaignId: string, mode: SalesMode) {
-  return callSalesMvp<{ ok: boolean; mode: SalesMode }>({
-    action: 'update_campaign_mode',
-    campaignId,
-    mode,
-  });
-}
-
-export function approveSalesLead(leadId: string, firstDmDraft?: string) {
+export function approveSalesLead(leadId: string, qualification: {
+  consentSource: string; conversationId: string; templateName: string; followupTemplate: string;
+  language: string; firstMessage: string; followupMessage: string;
+}) {
   return callSalesMvp<{ ok: boolean; status: WaLeadStatus; error: string | null }>({
     action: 'approve_lead',
     leadId,
-    firstDmDraft,
+    ...qualification,
   });
 }
 

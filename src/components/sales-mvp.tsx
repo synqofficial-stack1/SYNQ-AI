@@ -10,7 +10,6 @@ import {
   LinkIcon,
   RefreshIcon,
   SearchIcon,
-  SendIcon,
   ShieldIcon,
 } from '@/components/icons';
 import { ModalSheet } from '@/components/modal-sheet';
@@ -43,8 +42,6 @@ import {
   resumeSalesLead,
   stopSalesLead,
   submitFounderFeedback,
-  updateSalesCampaignMode,
-  type SalesMode,
   type SalesMvpState,
   type WaLead,
   type WaLeadStatus,
@@ -89,8 +86,9 @@ export function SalesMvp() {
   const [offer, setOffer] = useState('');
   const [location, setLocation] = useState('');
   const [category, setCategory] = useState('');
-  const [templateName, setTemplateName] = useState('');
-  const [mode, setMode] = useState<SalesMode>('autonomous');
+  const [qualification, setQualification] = useState({
+    consentSource: '', conversationId: '', templateName: '', followupTemplate: '', language: 'en_US', followupMessage: '',
+  });
   const [creating, setCreating] = useState(false);
 
   // Selected lead for thread / feedback / edit draft
@@ -165,8 +163,7 @@ export function SalesMvp() {
         offer: offer.trim(),
         location: location.trim(),
         category: category.trim() || undefined,
-        templateName: templateName.trim() || undefined,
-        mode,
+        mode: 'approval',
       });
       showToast(res.message, res.blocked ? 'info' : 'success');
       setOffer('');
@@ -220,15 +217,13 @@ export function SalesMvp() {
 
   const leadsUsed = state?.limits.leadsUsedToday ?? 0;
   const leadsDaily = state?.limits.leadsDaily ?? 20;
-  const repliesUsed = state?.limits.repliesUsedToday ?? 0;
-  const repliesDaily = state?.limits.repliesDaily ?? 50;
   const readiness = state?.readiness;
 
   return (
     <ScrollView style={styles.fill} contentContainerStyle={[styles.page, { padding: width < 640 ? Spacing.three : 28 }]}>
       <PageHeader
         title="Sales"
-        description="Find businesses on Google Maps, message them on WhatsApp via PlugKit, and automate 24h/72h follow-ups."
+        description="Find businesses on Google Maps, qualify leads, and send scheduled follow-ups through PlugKit."
         actions={
           <>
             <Button
@@ -287,7 +282,7 @@ export function SalesMvp() {
             <View style={styles.readinessItem}>
               <ShieldIcon size={17} color={theme.textSecondary} />
               <ThemedText type="small" themeColor="textSecondary" style={styles.readinessText}>
-                Meta requires an approved outbound message template for cold first DMs. Free-form AI replies work inside the 24h customer window.
+                Record recipient consent before sending. WhatsApp uses approved templates for the first message and scheduled follow-ups.
               </ThemedText>
             </View>
           </View>
@@ -308,13 +303,8 @@ export function SalesMvp() {
         </Card>
 
         <Card style={styles.kpiCard}>
-          <View style={styles.kpiHead}>
-            <ThemedText type="smallBold">AI replies today (beta cap)</ThemedText>
-            <StatusBadge label={`${repliesUsed} / ${repliesDaily}`} tone={repliesUsed >= repliesDaily ? 'danger' : 'info'} dot={false} />
-          </View>
-          <ProgressBar value={repliesDaily ? repliesUsed / repliesDaily : 0} label="Daily AI reply cap" />
           <ThemedText type="caption" themeColor="textSecondary">
-            24h & 72h follow-ups (max 2) · STOP permanently suppressed ({state?.suppressedCount ?? 0} opted out)
+            Up to 2 follow-ups per lead · STOP permanently suppressed ({state?.suppressedCount ?? 0} opted out)
           </ThemedText>
         </Card>
       </View>
@@ -349,7 +339,7 @@ export function SalesMvp() {
           <Card>
             <SectionHeader
               title="1. Find leads & launch outreach"
-              subtitle="Idea → Google Maps leads → PlugKit WhatsApp DM → 24h/72h follow-ups."
+              subtitle="Search Google Maps by business type and area."
             />
 
             <Field label="What do you sell?" required helper="Example: AI receptionist for dental clinics at $199/mo">
@@ -380,59 +370,6 @@ export function SalesMvp() {
               />
             </Field>
 
-            <Field label="Approved Meta template name (optional)" helper="Required before sending cold first DMs on WhatsApp Cloud API.">
-              <TextField
-                accessibilityLabel="Meta template name"
-                value={templateName}
-                onChangeText={setTemplateName}
-                placeholder="e.g. synq_intro_v1"
-                autoCapitalize="none"
-              />
-            </Field>
-
-            <Field label="Sending mode">
-              <View style={styles.modeRow}>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: mode === 'autonomous' }}
-                  onPress={() => setMode('autonomous')}
-                  style={({ hovered }) => [
-                    styles.modeOption,
-                    transition,
-                    {
-                      borderColor: mode === 'autonomous' ? theme.accent : theme.border,
-                      borderWidth: mode === 'autonomous' ? 2 : 1,
-                      backgroundColor: mode === 'autonomous' ? theme.accentSoft : hovered ? theme.surfaceRaised : theme.surface,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.modeTitle, { color: theme.text }]}>Autonomous</Text>
-                  <ThemedText type="caption" themeColor="textSecondary">
-                    Default · auto-send & follow up
-                  </ThemedText>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: mode === 'approval' }}
-                  onPress={() => setMode('approval')}
-                  style={({ hovered }) => [
-                    styles.modeOption,
-                    transition,
-                    {
-                      borderColor: mode === 'approval' ? theme.accent : theme.border,
-                      borderWidth: mode === 'approval' ? 2 : 1,
-                      backgroundColor: mode === 'approval' ? theme.accentSoft : hovered ? theme.surfaceRaised : theme.surface,
-                    },
-                  ]}
-                >
-                  <Text style={[styles.modeTitle, { color: theme.text }]}>Require my approval</Text>
-                  <ThemedText type="caption" themeColor="textSecondary">
-                    Review each DM before send
-                  </ThemedText>
-                </Pressable>
-              </View>
-            </Field>
-
             <Button
               label={readiness?.placesConfigured ? 'Find up to 20 leads' : 'Save campaign draft'}
               variant="primary"
@@ -454,27 +391,16 @@ export function SalesMvp() {
                         {camp.category || camp.offer}
                       </Text>
                       <ThemedText type="caption" themeColor="textSecondary" numberOfLines={2}>
-                        {camp.location} · {camp.blocked_reason ?? `Mode: ${camp.mode === 'autonomous' ? 'Autonomous' : 'Require approval'}`}
+                        {camp.location} · {camp.blocked_reason ?? camp.status}
                       </ThemedText>
                     </View>
                     <View style={styles.campaignActions}>
                       <StatusBadge
-                        label={camp.status === 'blocked' ? 'Blocked' : camp.mode === 'autonomous' ? 'Auto' : 'Approval'}
+                        label={camp.status === 'blocked' ? 'Blocked' : 'Lead review'}
                         tone={camp.status === 'blocked' ? 'warning' : 'info'}
                         dot={false}
                       />
-                      <Button
-                        label={camp.mode === 'autonomous' ? 'Require approval' : 'Go auto'}
-                        size="sm"
-                        variant="ghost"
-                        onPress={() =>
-                          void runLeadAction(
-                            `Switched to ${camp.mode === 'autonomous' ? 'Require approval' : 'Autonomous'} mode.`,
-                            camp.id,
-                            () => updateSalesCampaignMode(camp.id, camp.mode === 'autonomous' ? 'approval' : 'autonomous'),
-                          )
-                        }
-                      />
+
                     </View>
                   </View>
                 ))}
@@ -487,7 +413,7 @@ export function SalesMvp() {
         <View style={[styles.rightCol, isWide && styles.rightColWide]}>
           <Card>
             <SectionHeader
-              title="2. WhatsApp DMs & 3. Follow-ups"
+              title="2. Qualify leads & 3. Follow up"
               subtitle="Approve drafts, pause threads, record STOP opt-outs, or capture founder feedback."
             />
             {loading ? (
@@ -512,7 +438,13 @@ export function SalesMvp() {
                       <Pressable
                         key={lead.id}
                         accessibilityRole="button"
-                        onPress={() => setSelectedLeadId(lead.id)}
+                        onPress={() => {
+                          setSelectedLeadId(lead.id);
+                          if (selectedLead?.id !== lead.id) setQualification({
+                            consentSource: '', conversationId: '', templateName: '',
+                            followupTemplate: '', language: 'en_US', followupMessage: '',
+                          });
+                        }}
                         style={({ hovered }) => [
                           styles.leadRow,
                           transition,
@@ -553,33 +485,49 @@ export function SalesMvp() {
                       <StatusBadge label={statusMeta(selectedLead.status).label} tone={statusMeta(selectedLead.status).tone} />
                     </View>
 
-                    <Field label="First WhatsApp DM draft">
-                      <TextField
-                        accessibilityLabel="First WhatsApp DM draft"
-                        value={leadDraft}
-                        onChangeText={(text) =>
-                          setDraftsByLead((prev) => ({ ...prev, [selectedLead.id]: text }))
-                        }
-                        multiline
-                        editable={selectedLead.status !== 'stopped'}
-                      />
-                    </Field>
-
-                    <View style={styles.detailActions}>
-                      {selectedLead.status === 'needs_approval' ? (
-                        <Button
-                          label="Approve DM"
-                          size="sm"
-                          variant="primary"
-                          icon={SendIcon}
-                          loading={leadBusy === selectedLead.id}
-                          onPress={() =>
-                            void runLeadAction('DM approved.', selectedLead.id, () =>
-                              approveSalesLead(selectedLead.id, leadDraft),
-                            )
-                          }
+                    {['needs_approval', 'ready', 'blocked'].includes(selectedLead.status) && !selectedLead.qualified_at ? (
+                      <View key={selectedLead.id}>
+                        <Field label="Consent source" helper="Record where the recipient agreed to receive messages.">
+                          <TextField value={qualification.consentSource} onChangeText={(consentSource) => setQualification({ ...qualification, consentSource })} />
+                        </Field>
+                        <Field label="PlugKit conversation ID" helper="Enter an existing social inbox conversation ID. Leave blank for WhatsApp.">
+                          <TextField value={qualification.conversationId} onChangeText={(conversationId) => setQualification({ ...qualification, conversationId })} />
+                        </Field>
+                        {qualification.conversationId.trim() ? (
+                          <>
+                            <Field label="First message">
+                              <TextField value={leadDraft} onChangeText={(text) => setDraftsByLead((prev) => ({ ...prev, [selectedLead.id]: text }))} multiline />
+                            </Field>
+                            <Field label="Follow-up message">
+                              <TextField value={qualification.followupMessage} onChangeText={(followupMessage) => setQualification({ ...qualification, followupMessage })} multiline />
+                            </Field>
+                          </>
+                        ) : (
+                          <>
+                            <Field label="Approved WhatsApp introduction template">
+                              <TextField value={qualification.templateName} onChangeText={(templateName) => setQualification({ ...qualification, templateName })} />
+                            </Field>
+                            <Field label="Approved WhatsApp follow-up template">
+                              <TextField value={qualification.followupTemplate} onChangeText={(followupTemplate) => setQualification({ ...qualification, followupTemplate })} />
+                            </Field>
+                            <Field label="Template language">
+                              <TextField value={qualification.language} onChangeText={(language) => setQualification({ ...qualification, language })} />
+                            </Field>
+                          </>
+                        )}
+                        <Button label="Qualify and queue outreach" loading={leadBusy === selectedLead.id}
+                          disabled={!qualification.consentSource.trim()}
+                          onPress={() => void runLeadAction('Outreach queued.', selectedLead.id, () =>
+                            approveSalesLead(selectedLead.id, { ...qualification, firstMessage: leadDraft }),
+                          )}
                         />
-                      ) : null}
+                      </View>
+                    ) : null}
+                    {selectedLead.next_followup_at ? (
+                      <ThemedText type="caption">Next follow-up: {new Date(selectedLead.next_followup_at).toLocaleString()}</ThemedText>
+                    ) : null}
+                    {selectedLead.error ? <ThemedText type="caption">{selectedLead.error}</ThemedText> : null}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                       {selectedLead.status === 'paused' ? (
                         <Button
                           label="Resume"
@@ -644,7 +592,7 @@ export function SalesMvp() {
                       </View>
                       {leadMessages.length === 0 ? (
                         <ThemedText type="caption" themeColor="textSecondary">
-                          No messages sent yet. Connect WhatsApp Business via PlugKit with an approved Meta template to start sending.
+                          No messages yet.
                         </ThemedText>
                       ) : (
                         leadMessages.map((msg) => (
@@ -741,9 +689,6 @@ const styles = StyleSheet.create({
   leftColWide: { flex: 1, maxWidth: 460 },
   rightCol: { gap: Spacing.three },
   rightColWide: { flex: 1.4, minWidth: 0 },
-  modeRow: { flexDirection: 'row', gap: 10 },
-  modeOption: { flex: 1, padding: 12, borderRadius: Radius.control + 2, gap: 2 },
-  modeTitle: { fontSize: 14, fontWeight: '700' },
   campaignList: { gap: 8 },
   campaignRow: { borderWidth: 1, borderRadius: Radius.control, padding: 10, gap: 8 },
   campaignInfo: { gap: 2 },
