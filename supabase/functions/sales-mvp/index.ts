@@ -5,6 +5,7 @@
 //   2. Qualify and queue opted-in leads after review.
 //   3. Check PlugKit conversations and deliver up to two scheduled follow-ups.
 
+import { metaAccount } from './meta.ts';
 import { qualifyLead } from './delivery.ts';
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
@@ -194,6 +195,7 @@ Deno.serve(async (req) => {
         placesConfigured: Boolean(placesKey),
         geminiConfigured: Boolean(geminiKey),
         plugkitConfigured: Boolean(plugkitKey),
+        metaConfigured: Boolean(metaAccount(user.id) && Deno.env.get('META_APP_SECRET') && Deno.env.get('META_WEBHOOK_VERIFY_TOKEN')),
         whatsappConnected: Boolean(waAccRes.data),
         whatsappAccountName: waAccRes.data?.account_name ?? null,
       },

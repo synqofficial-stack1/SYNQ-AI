@@ -1,5 +1,7 @@
 import type { SupabaseClient } from 'jsr:@supabase/supabase-js@2';
 
+import { metaAccount, sendMetaTemplate } from './meta.ts';
+
 const HOUR = 3_600_000;
 const channels = ['whatsapp', 'instagram', 'facebook', 'messenger', 'x', 'twitter'];
 type Conversation = { id: string; accountId: string; platform: string };
@@ -51,6 +53,12 @@ export async function qualifyLead(db: SupabaseClient, owner: string, input: Reco
     if (!String(input.firstMessage ?? '').trim() || !String(input.followupMessage ?? '').trim()) {
       throw new Error('Enter a first message and follow-up for this conversation.');
     }
+  } else if (metaAccount(owner)) {
+    const accountId = metaAccount(owner)!;
+    const phone = String(lead.phone ?? '').replace(/[\s().-]/g, '');
+    if (!/^\+[1-9][0-9]{7,14}$/.test(phone)) throw new Error('This lead needs an international WhatsApp number.');
+    if (!template || !followup || !language) throw new Error('Enter both approved WhatsApp templates and their language.');
+    conversation = {id: 'meta:' + accountId + ':' + phone.slice(1), accountId, platform: 'whatsapp'};
   } else {
     const account = accounts?.filter(account => account.platform === 'whatsapp');
     if (account?.length !== 1) throw new Error('Connect exactly one WhatsApp Business account or link a social conversation.');
@@ -120,22 +128,28 @@ export async function runDelivery(db: SupabaseClient) {
 
 // Inbox polling uses the same read API on every supported channel.
 async function processLead(db: SupabaseClient, lead: Record<string, string> & { followup_count: number }) {
-  const { data: account, error: accountError } = await db.from('plugkit_accounts').select('account_id')
-    .eq('account_id', lead.delivery_account).eq('user_id', lead.user_id).eq('status', 'connected').maybeSingle();
-  if (accountError || !account) throw new Error('Reconnect the linked PlugKit account.');
+  const directMeta = lead.conversation_id.startsWith('meta:');
+  if (directMeta && (metaAccount(lead.user_id) !== lead.delivery_account || !Deno.env.get('META_APP_SECRET') || !Deno.env.get('META_WEBHOOK_VERIFY_TOKEN'))) {
+    throw new Error('Configure the Meta WhatsApp account and signed webhook before sending.');
+  }
   const path = '/inbox/conversations/' + encodeURIComponent(lead.conversation_id) + '/messages';
   const incoming: InboxMessage[] = [];
-  let cursor: string | undefined;
-  for (let page = 0; page < 10; page++) {
-    const results = await plugkit<{messages: InboxMessage[]; pagination: {hasMore: boolean; nextCursor?: string}}>(
-      path + '?limit=50' + (cursor ? '&before=' + encodeURIComponent(cursor) : ''),
-    );
-    if (!Array.isArray(results.messages)) throw new Error('PlugKit returned an unexpected inbox response.');
-    const messages = results.messages.filter(message => message.direction === 'incoming' && Number.isFinite(Date.parse(message.createdAt)));
-    incoming.push(...messages);
-    if (!results.pagination?.hasMore || results.messages.some(message => Date.parse(message.createdAt) < Date.parse(lead.qualified_at))) break;
-    cursor = results.pagination.nextCursor;
-    if (!cursor || page === 9) throw new Error('The inbox requires review before sending.');
+  if (!directMeta) {
+    const { data: account, error: accountError } = await db.from('plugkit_accounts').select('account_id')
+      .eq('account_id', lead.delivery_account).eq('user_id', lead.user_id).eq('status', 'connected').maybeSingle();
+    if (accountError || !account) throw new Error('Reconnect the linked PlugKit account.');
+    let cursor: string | undefined;
+    for (let page = 0; page < 10; page++) {
+      const results = await plugkit<{messages: InboxMessage[]; pagination: {hasMore: boolean; nextCursor?: string}}>(
+        path + '?limit=50' + (cursor ? '&before=' + encodeURIComponent(cursor) : ''),
+      );
+      if (!Array.isArray(results.messages)) throw new Error('PlugKit returned an unexpected inbox response.');
+      const messages = results.messages.filter(message => message.direction === 'incoming' && Number.isFinite(Date.parse(message.createdAt)));
+      incoming.push(...messages);
+      if (!results.pagination?.hasMore || results.messages.some(message => Date.parse(message.createdAt) < Date.parse(lead.qualified_at))) break;
+      cursor = results.pagination.nextCursor;
+      if (!cursor || page === 9) throw new Error('The inbox requires review before sending.');
+    }
   }
   const recent = incoming.filter(message => Date.parse(message.createdAt) >= Date.parse(lead.qualified_at));
   const stop = incoming.some(message => /^(?:stop|unsubscribe|opt[ -]?out|do not (?:contact|message) me|please stop)[.!\s]*$/i.test(message.message?.trim() ?? ''));
@@ -174,10 +188,11 @@ async function processLead(db: SupabaseClient, lead: Record<string, string> & { 
   const content = step === 0 ? lead.first_dm_draft : lead.followup_template;
   const isWhatsApp = lead.delivery_platform === 'whatsapp';
   const payload = isWhatsApp ? {template: {name: content, language: lead.template_language}} : {text: content};
-  const { error: attemptError } = await db.from('wa_delivery_attempts').upsert({
+  const { data: reserved, error: attemptError } = await db.from('wa_delivery_attempts').upsert({
     lead_id: lead.id, step, payload, conversation_id: lead.conversation_id,
-  }, {onConflict: 'lead_id,step', ignoreDuplicates: true});
+  }, {onConflict: 'lead_id,step', ignoreDuplicates: true}).select('lead_id').maybeSingle();
   if (attemptError) throw attemptError;
+  if (directMeta && !reserved) throw new Error('An earlier Meta send attempt exists. Check WhatsApp Manager before resending.');
   const { data: attempt, error: readError } = await db.from('wa_delivery_attempts').select('*')
     .eq('lead_id', lead.id).eq('step', step).single();
   if (readError || !attempt) throw readError ?? new Error('Missing delivery attempt.');
@@ -187,9 +202,9 @@ async function processLead(db: SupabaseClient, lead: Record<string, string> & { 
     .eq('id', lead.id).eq('status', lead.status).eq('wa_campaigns.status', 'active').maybeSingle();
   if (currentError) throw currentError;
   if (!current) return;
-  const { data: sent } = await plugkit<{data: {messageId: string; sentAt: string; message?: {status?: string}}}>(
+  const sent: {messageId: string; sentAt: string; message?: {status?: string}} = directMeta ? await sendMetaTemplate(lead.delivery_account, lead.conversation_id.split(':')[2], attempt.payload.template) : (await plugkit<{data: {messageId: string; sentAt: string; message?: {status?: string}}}>(
     path, attempt.payload, 'synq-sales-' + lead.id + '-' + step,
-  );
+  )).data;
   if (!sent?.messageId || !Number.isFinite(Date.parse(sent.sentAt)) ||
       ['failed','undelivered'].includes(sent.message?.status ?? '')) throw new Error('PlugKit did not confirm delivery.');
   const { error: completionError } = await db.rpc('wa_complete_send', {

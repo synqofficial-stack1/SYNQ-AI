@@ -71,6 +71,7 @@ export type SalesMvpState = {
     placesConfigured: boolean;
     geminiConfigured: boolean;
     plugkitConfigured: boolean;
+    metaConfigured?: boolean;
     whatsappConnected: boolean;
     whatsappAccountName: string | null;
   };

@@ -49,3 +49,6 @@ verify_jwt = true
 
 [functions.sales-worker]
 verify_jwt = false
+
+[functions.meta-whatsapp-webhook]
+verify_jwt = false

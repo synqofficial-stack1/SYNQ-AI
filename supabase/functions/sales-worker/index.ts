@@ -7,7 +7,7 @@ Deno.serve(async (request) => {
   if (!secret || request.headers.get('x-sales-worker') !== secret) return new Response(null, {status: 401});
   const url = Deno.env.get('SUPABASE_URL');
   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !key || !Deno.env.get('PLUGKIT_API_KEY')) return new Response(null, {status: 503});
+  if (!url || !key || !(Deno.env.get('PLUGKIT_API_KEY') || Deno.env.get('META_GENERATED_TOKEN'))) return new Response(null, {status: 503});
   try {
     const count = await runDelivery(createClient(url, key, {auth: {persistSession: false}}));
     return Response.json({processed: count});

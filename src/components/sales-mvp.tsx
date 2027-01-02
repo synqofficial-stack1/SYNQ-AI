@@ -246,7 +246,7 @@ export function SalesMvp() {
       {error ? <InlineAlert tone="danger" message={error} /> : null}
 
       {/* Readiness checklist — honest live status, never fake green */}
-      {readiness && (!readiness.placesConfigured || !readiness.plugkitConfigured || !readiness.whatsappConnected) ? (
+      {readiness && (!readiness.placesConfigured || !(readiness.metaConfigured || (readiness.plugkitConfigured && readiness.whatsappConnected))) ? (
         <Card>
           <SectionHeader
             title="Setup needed before live sending"
@@ -266,14 +266,14 @@ export function SalesMvp() {
               </ThemedText>
             </View>
             <View style={styles.readinessItem}>
-              {readiness.plugkitConfigured && readiness.whatsappConnected ? (
+              {readiness.metaConfigured || (readiness.plugkitConfigured && readiness.whatsappConnected) ? (
                 <CheckCircleIcon size={17} color={theme.success} />
               ) : (
                 <AlertCircleIcon size={17} color={theme.warning} />
               )}
               <ThemedText type="small" style={styles.readinessText}>
-                {!readiness.plugkitConfigured
-                  ? 'PLUGKIT_API_KEY missing in Supabase Edge Function secrets'
+                {readiness.metaConfigured ? 'Direct Meta WhatsApp settings are present' : !readiness.plugkitConfigured
+                  ? 'Set up direct Meta WhatsApp or connect a PlugKit account'
                   : readiness.whatsappConnected
                     ? `WhatsApp Business connected (${readiness.whatsappAccountName ?? 'Active'})`
                     : 'WhatsApp Business not connected yet — link it in Settings → Connected Accounts (PlugKit)'}
