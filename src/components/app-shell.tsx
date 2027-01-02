@@ -7,19 +7,14 @@ import { AIWorkspace } from '@/components/ai-workspace';
 import {
   BellIcon,
   CheckCircleIcon,
-  BuildingIcon,
   CalendarIcon,
   ChartIcon,
-  ClockIcon,
-  CrownIcon,
   GearIcon,
-  GridIcon,
   HomeIcon,
   LogOutIcon,
   MailIcon,
   MegaphoneIcon,
   MessageIcon,
-  SparkIcon,
   TargetIcon,
   UserPlusIcon,
   VideoIcon,
@@ -30,7 +25,7 @@ import { Sidebar } from '@/components/sidebar';
 import { ThemedText } from '@/components/themed-text';
 import { TopBar } from '@/components/top-bar';
 import { Button, EmptyState, IconTile, Popover, SearchInput, showToast, ToastHost, transition, useBreakpoint } from '@/components/ui';
-import { DataColors, Radius, Spacing } from '@/constants/theme';
+import { DataColors, Radius } from '@/constants/theme';
 import { useSession } from '@/hooks/use-session';
 import { useTheme } from '@/hooks/use-theme';
 import { useWorkspace } from '@/hooks/use-workspace';
@@ -66,7 +61,6 @@ type Destination = {
   label: string;
   hint: string;
   path?: string;
-  action?: 'assistant';
   keywords: string;
   icon: ComponentType<IconProps>;
 };
@@ -74,8 +68,6 @@ type Destination = {
 // Only places and actions that exist. Each entry opens a real route.
 const DESTINATIONS: Destination[] = [
   { label: 'Dashboard', hint: 'Overview of your workspace', path: '/', keywords: 'home overview', icon: HomeIcon },
-  { label: 'Ask Synq', hint: 'Chat with your AI assistant', action: 'assistant', keywords: 'ai assistant chat help', icon: SparkIcon },
-  { label: 'Company', hint: 'Team, chat, tasks and join requests', path: '/company', keywords: 'team members chat tasks assign join requests workspace', icon: BuildingIcon },
   { label: 'Sales', hint: 'Sales overview', path: '/sales', keywords: 'sales overview pipeline', icon: ChartIcon },
   { label: 'Meetings', hint: 'Plan and review sales meetings', path: '/sales?view=meetings', keywords: 'meetings schedule book', icon: CalendarIcon },
   { label: 'Targets', hint: 'Monthly revenue and deal targets', path: '/sales?view=targets', keywords: 'targets goals revenue', icon: TargetIcon },
@@ -83,10 +75,7 @@ const DESTINATIONS: Destination[] = [
   { label: 'Write emails', hint: 'Start a new email duty', path: '/sales?compose=1', keywords: 'write email compose new duty', icon: MailIcon },
   { label: 'Marketing', hint: 'Content and publishing', path: '/marketing', keywords: 'marketing content', icon: MegaphoneIcon },
   { label: 'Create reel', hint: 'Upload a video and publish it', path: '/marketing?view=create', keywords: 'reel video upload publish post youtube instagram', icon: VideoIcon },
-  { label: 'Plugins', hint: 'Connect YouTube, Instagram and X', path: '/plugins', keywords: 'plugins tools integrations connect accounts youtube instagram x twitter', icon: GridIcon },
-  { label: 'History', hint: 'Everything you have done in Synq', path: '/history', keywords: 'history activity log reports runs', icon: ClockIcon },
   { label: 'Settings', hint: 'Profile, appearance, privacy', path: '/settings', keywords: 'settings profile appearance theme dark light password delete account', icon: GearIcon },
-  { label: 'Plans', hint: 'Synq Pro is coming soon', path: '/upgrade', keywords: 'plans upgrade pro pricing credits billing', icon: CrownIcon },
 ];
 
 const COLLAPSE_KEY = 'synq-sidebar-collapsed';
@@ -110,7 +99,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       : ['/sales', '/import-leads', '/cold-call', '/follow-ups', '/ai-mode'].includes(pathname)
         ? 'sales'
         : 'general';
-  const openAI = useCallback(() => router.setParams({ ai: '1', department: 'general' }), []);
   // A prompt from the dashboard's Ask Synq box rides in the URL until the
   // assistant has sent it, then leaves so a refresh does not send it twice.
   const clearPrompt = useCallback(() => router.setParams({ prompt: undefined }), []);
@@ -239,10 +227,6 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const choose = (entry: Destination) => {
     closeSearch();
-    if (entry.action === 'assistant') {
-      openAI();
-      return;
-    }
     if (!entry.path) return;
     // Assistant mode follows the person around, as it does from the sidebar.
     router.push(`${entry.path}${aiOpen ? `${entry.path.includes('?') ? '&' : '?'}ai=1` : ''}` as Parameters<typeof router.push>[0]);
@@ -257,10 +241,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       collapsed={inDrawer ? false : collapsed}
       onToggleCollapsed={inDrawer ? undefined : toggleCollapsed}
       onNavigate={() => setDrawerOpen(false)}
-      onUpgrade={() => {
-        setDrawerOpen(false);
-        router.push('/upgrade');
-      }}
       userName={userName}
       userRole={userRole}
     />
@@ -282,7 +262,6 @@ export function AppShell({ children }: { children: ReactNode }) {
           showMenuButton={!isWide}
           onMenu={() => setDrawerOpen(true)}
           onOpenSearch={openSearch}
-          onOpenAssistant={openAI}
           onOpenNotifications={openNotifications}
           hasNotifications={pending > 0 || unreadFeedback > 0}
           notificationsAnchor={notificationsAnchor}
@@ -303,15 +282,6 @@ export function AppShell({ children }: { children: ReactNode }) {
             />
           ) : null}
           <View style={{ flex: 1, minHeight: 0, display: aiOpen ? 'none' : 'flex' }}>
-            {pending > 0 && pathname !== '/company' ? (
-              <View style={[styles.banner, { backgroundColor: theme.accentSoft, borderColor: theme.accentBorder }]}>
-                <UserPlusIcon size={17} color={theme.accentText} />
-                <ThemedText type="small" style={styles.bannerText}>
-                  {pending === 1 ? '1 person is' : `${pending} people are`} waiting to join your company.
-                </ThemedText>
-                <Button label="Review" size="sm" onPress={() => router.push('/company?tab=team' as Parameters<typeof router.push>[0])} />
-              </View>
-            ) : null}
             <View style={{ flex: 1, minHeight: 0 }}>{children}</View>
           </View>
         </View>
@@ -360,7 +330,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onPress={() => choose(entry)}
                 style={({ hovered }) => [styles.result, transition, { backgroundColor: hovered ? theme.surfaceRaised : 'transparent' }]}
               >
-                <IconTile icon={entry.icon} color={entry.action ? DataColors.sales : theme.textSecondary} size={34} />
+                <IconTile icon={entry.icon} color={theme.textSecondary} size={34} />
                 <View style={styles.resultText}>
                   <ThemedText type="smallBold">{entry.label}</ThemedText>
                   <ThemedText type="caption" themeColor="textSecondary">
@@ -502,8 +472,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         </View>
         {[
           { label: 'Profile & settings', path: '/settings', icon: GearIcon },
-          { label: 'Company workspace', path: '/company', icon: BuildingIcon },
-          { label: 'Plans & credits', path: '/upgrade', icon: CrownIcon },
         ].map((item) => (
           <Pressable
             key={item.path}
@@ -538,18 +506,6 @@ const styles = StyleSheet.create({
   root: { flex: 1, flexDirection: 'row' },
   main: { flex: 1, minWidth: 0 },
   content: { flex: 1, minHeight: 0 },
-  banner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: Spacing.four,
-    marginBottom: Spacing.two,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: Radius.control + 2,
-    borderWidth: 1,
-  },
-  bannerText: { flex: 1 },
   drawerBackdrop: { flex: 1, flexDirection: 'row' },
   drawerPanel: { height: '100%' },
   resultList: { maxHeight: 380 },

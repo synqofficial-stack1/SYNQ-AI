@@ -1,14 +1,14 @@
 import { useEffect, type RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BellIcon, ChevronDownIcon, MenuIcon, SearchIcon, SparkIcon } from '@/components/icons';
+import { BellIcon, ChevronDownIcon, MenuIcon, SearchIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, IconButton, transition, useBreakpoint } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * The bar above every page: search, the assistant, notifications and the
+ * The bar above every page: search, notifications and the
  * account menu. It sits on the page colour with no border so it stays quiet;
  * the page title lives in each page's own header.
  */
@@ -18,7 +18,6 @@ export function TopBar({
   showMenuButton,
   onMenu,
   onOpenSearch,
-  onOpenAssistant,
   onOpenNotifications,
   hasNotifications,
   notificationsAnchor,
@@ -32,7 +31,6 @@ export function TopBar({
   showMenuButton: boolean;
   onMenu: () => void;
   onOpenSearch: () => void;
-  onOpenAssistant: () => void;
   onOpenNotifications: () => void;
   hasNotifications: boolean;
   notificationsAnchor: RefObject<View | null>;
@@ -103,24 +101,6 @@ export function TopBar({
       )}
 
       <View style={styles.right}>
-        {compact ? (
-          <IconButton icon={SparkIcon} label="Ask Synq" onPress={onOpenAssistant} variant="outline" color={theme.accentText} />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ask Synq, your AI assistant"
-            onPress={onOpenAssistant}
-            style={({ hovered }) => [
-              styles.assistant,
-              transition,
-              { borderColor: theme.accentBorder, backgroundColor: hovered ? theme.accentSoft : theme.surface },
-            ]}
-          >
-            <SparkIcon size={16} color={theme.accentText} />
-            <Text style={[styles.assistantText, { color: theme.text }]}>Ask Synq</Text>
-          </Pressable>
-        )}
-
         <View ref={notificationsAnchor} collapsable={false}>
           <IconButton
             icon={BellIcon}
@@ -183,16 +163,6 @@ const styles = StyleSheet.create({
   kbd: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
   kbdText: { fontSize: 11.5, fontWeight: '500' },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
-  assistant: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  assistantText: { fontSize: 14, fontWeight: '600' },
   user: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,6 +1,5 @@
-import { Platform, type ViewStyle } from 'react-native';
+import { Platform, type ViewStyle, useWindowDimensions } from 'react-native';
 
-import { useLayoutWidth } from '@/components/phone-frame';
 
 import { CompactBreakpoint, Motion, WideBreakpoint } from '@/constants/theme';
 
@@ -27,7 +26,7 @@ export const transition: ViewStyle = Platform.select({
 
 /** Layout breakpoints, so every screen agrees on what "phone" and "desktop" mean. */
 export function useBreakpoint() {
-  const width = useLayoutWidth();
+  const { width } = useWindowDimensions();
   return {
     width,
     /** Persistent sidebar, multi-column layouts. */

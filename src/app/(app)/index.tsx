@@ -1,26 +1,18 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, Text, TextInput, View, type LayoutChangeEvent, type TextStyle } from 'react-native';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
 
 import { MultiLineChart } from '@/components/charts';
 import {
   ArrowIcon,
-  ArrowUpRightIcon,
-  BuildingIcon,
   CalendarIcon,
   ChartIcon,
-  CheckIcon,
-  ClockIcon,
   LayersIcon,
-  MailIcon,
   MegaphoneIcon,
   PlayIcon,
-  SparkIcon,
   TargetIcon,
-  UserIcon,
   UsersIcon,
-  type IconProps,
 } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import {
@@ -36,25 +28,17 @@ import {
   SectionHeader,
   Select,
   SkeletonList,
-  StatusBadge,
-  showToast,
-  transition,
-  type Tone,
 } from '@/components/ui';
 import { DataColors, Radius } from '@/constants/theme';
 import { useSession } from '@/hooks/use-session';
 import { useTheme } from '@/hooks/use-theme';
 import { useWorkspace } from '@/hooks/use-workspace';
 import { subscribeAnalytics } from '@/lib/analytics-events';
-import { setWorkspaceTaskStatus } from '@/lib/organization';
 import { loadSales, loadTarget, localDate, money, salesSummary, type SalesTarget } from '@/lib/sales-workspace';
 import { supabase } from '@/lib/supabase';
 import {
   compare,
   loadDashboard,
-  meetingTime,
-  relativeTime,
-  type ActivityEntry,
   type DashboardData,
   type DashboardRange,
 } from '@/lib/workspace';
@@ -96,28 +80,6 @@ function greeting(): string {
   return 'Good evening';
 }
 
-function toneFor(status: string): Tone {
-  if (/completed|published|added|replied/i.test(status)) return 'success';
-  if (/failed/i.test(status)) return 'danger';
-  if (/attention|waiting/i.test(status)) return 'warning';
-  if (/running|progress|scheduled|processing|publishing|ready/i.test(status)) return 'info';
-  return 'neutral';
-}
-
-const KIND_ICON: Record<ActivityEntry['kind'], { icon: ComponentType<IconProps>; color: string }> = {
-  task: { icon: SparkIcon, color: DataColors.sales },
-  sales_run: { icon: TargetIcon, color: DataColors.sales },
-  post: { icon: PlayIcon, color: VIDEO_COLOR },
-  meeting: { icon: CalendarIcon, color: DataColors.marketing },
-  lead: { icon: UserIcon, color: DataColors.company },
-  email: { icon: MailIcon, color: DataColors.sales },
-};
-
-/** Opens the assistant with a prompt already sent, so the real chat answers it. */
-function askSynq(prompt?: string) {
-  router.setParams({ ai: '1', department: 'general', prompt: prompt || undefined });
-}
-
 function Welcome({ firstName, companyName }: { firstName: string; companyName: string }) {
   const theme = useTheme();
   return (
@@ -141,85 +103,10 @@ function Welcome({ firstName, companyName }: { firstName: string; companyName: s
         </ThemedText>
         {companyName ? (
           <ThemedText type="caption" themeColor="textSecondary">
-            {companyName} workspace · Sales, Marketing and Company departments
+            {companyName} workspace · Sales and Marketing departments
           </ThemedText>
         ) : null}
       </View>
-    </View>
-  );
-}
-
-const SUGGESTIONS = [
-  'Write a cold email for my business',
-  'Plan a week of Instagram posts',
-  'Summarize my workspace activity',
-  'Ideas for a 30-second reel',
-];
-
-const noOutline = Platform.select({ web: { outlineStyle: 'none' } as unknown as TextStyle, default: null });
-
-/** A doorway into the real assistant: whatever is typed here is sent there. */
-function AskSynqPanel() {
-  const [text, setText] = useState('');
-  const send = () => {
-    const prompt = text.trim();
-    if (!prompt) return;
-    setText('');
-    askSynq(prompt);
-  };
-  return (
-    <View style={styles.ask}>
-      <View style={styles.askHead}>
-        <SparkIcon size={20} color="#FFD45A" />
-        <View style={styles.askTitle}>
-          <Text style={styles.askHeading}>Ask Synq</Text>
-          <Text style={styles.askSub}>Your AI business partner</Text>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Open the full assistant"
-          onPress={() => askSynq()}
-          style={({ hovered }) => [styles.askExpand, transition, hovered && { backgroundColor: 'rgba(255,255,255,0.08)' }]}
-        >
-          <ArrowUpRightIcon size={16} color="#A9A59C" />
-        </Pressable>
-      </View>
-      <View style={styles.askInputRow}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          onSubmitEditing={send}
-          placeholder="Tell me what you want to do…"
-          placeholderTextColor="#8C887F"
-          accessibilityLabel="Ask Synq"
-          returnKeyType="send"
-          style={[styles.askInput, noOutline]}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send to Synq"
-          accessibilityState={{ disabled: !text.trim() }}
-          disabled={!text.trim()}
-          onPress={send}
-          style={({ hovered }) => [styles.askSend, transition, { opacity: text.trim() ? 1 : 0.5, backgroundColor: hovered ? '#EAB938' : '#FFD45A' }]}
-        >
-          <ArrowIcon size={16} color="#171717" />
-        </Pressable>
-      </View>
-      <View style={styles.askChips}>
-        {SUGGESTIONS.map((suggestion) => (
-          <Pressable
-            key={suggestion}
-            accessibilityRole="button"
-            accessibilityLabel={`Use suggestion: ${suggestion}`}
-            onPress={() => setText(suggestion)}
-            style={({ hovered }) => [styles.askChip, transition, hovered && { borderColor: 'rgba(255,212,90,0.5)' }]}
-          >
-            <Text style={styles.askChipText}>{suggestion}</Text>
-          </Pressable>
-        ))}
-      </View>
-      <Text style={styles.askNote}>Each message uses 1 daily AI credit.</Text>
     </View>
   );
 }
@@ -301,7 +188,6 @@ export default function DashboardScreen() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(0);
-  const [completing, setCompleting] = useState<string | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // "Try again" and every refresh bump the attempt; the effect below owns every
@@ -352,26 +238,17 @@ export default function DashboardScreen() {
     };
   }, [attempt, range]);
 
-  async function completeTask(id: string) {
-    setCompleting(id);
-    try {
-      await setWorkspaceTaskStatus(id, 'completed');
-      showToast('Task marked as done.');
-      setAttempt((value) => value + 1);
-    } catch (cause) {
-      showToast(cause instanceof Error ? cause.message : 'Could not update this task.', 'danger');
-    } finally {
-      setCompleting(null);
-    }
-  }
-
   const fullName = identity?.full_name || String(session?.user?.user_metadata?.full_name || session?.user?.user_metadata?.name || '');
   const firstName = fullName.trim().split(/\s+/)[0] || 'there';
   const unavailable = (section: string) => data?.unavailable.includes(section) ?? false;
+  const departmentActions = data ? {
+    current: data.departments.sales.current + data.departments.marketing.current,
+    previous: data.departments.sales.previous + data.departments.marketing.previous,
+  } : { current: 0, previous: 0 };
   const rangeNote = `Last ${range} days`;
 
   const onLayout = (event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width);
-  const columns = width >= 1120 ? 3 : width >= 760 ? 2 : 1;
+  const columns = width >= 760 ? 2 : 1;
 
   const kpis = (
     <View style={styles.kpis}>
@@ -381,10 +258,10 @@ export default function DashboardScreen() {
           label="Total actions"
           icon={LayersIcon}
           color={DataColors.sales}
-          value={data ? (unavailable('activity') ? '—' : String(data.actions.current)) : null}
-          trend={data && !unavailable('activity') ? compare(data.actions.current, data.actions.previous) : undefined}
-          note={data ? (unavailable('activity') ? 'Could not load activity' : `${rangeNote}${compare(data.actions.current, data.actions.previous) ? ', vs the period before' : ''}`) : undefined}
-          spark={data?.days.map((day) => day.total)}
+          value={data ? (unavailable('activity') ? '—' : String(departmentActions.current)) : null}
+          trend={data && !unavailable('activity') ? compare(departmentActions.current, departmentActions.previous) : undefined}
+          note={data ? (unavailable('activity') ? 'Could not load activity' : `${rangeNote}${compare(departmentActions.current, departmentActions.previous) ? ', vs the period before' : ''}`) : undefined}
+          spark={data?.days.map((day) => day.sales + day.marketing)}
         />,
         <KpiCard
           key="leads"
@@ -443,12 +320,11 @@ export default function DashboardScreen() {
         <SkeletonList rows={3} />
       ) : unavailable('activity') ? (
         <ErrorState message="Activity could not be loaded." onRetry={() => setAttempt((value) => value + 1)} />
-      ) : data.actions.current === 0 ? (
+      ) : departmentActions.current === 0 ? (
         <EmptyState
           icon={ChartIcon}
           title="Nothing recorded yet"
-          description="Chats, email duties, videos, meetings and team tasks show up here as you work."
-          action={{ label: 'Ask Synq', icon: SparkIcon, onPress: () => askSynq() }}
+          description="Sales and Marketing activity appears here as you work."
         />
       ) : (
         <>
@@ -456,7 +332,6 @@ export default function DashboardScreen() {
             {[
               { label: 'Sales', color: DataColors.sales },
               { label: 'Marketing', color: DataColors.marketing },
-              { label: 'Company', color: DataColors.company },
               { label: 'Total', color: theme.text },
             ].map((item) => (
               <View key={item.label} style={styles.legendItem}>
@@ -471,10 +346,9 @@ export default function DashboardScreen() {
             dates={data.days.map((day) => day.key)}
             height={columns === 1 ? 200 : 236}
             series={[
-              { key: 'total', label: 'Total', color: theme.text, values: data.days.map((day) => day.total) },
+              { key: 'total', label: 'Total', color: theme.text, values: data.days.map((day) => day.sales + day.marketing) },
               { key: 'sales', label: 'Sales', color: DataColors.sales, values: data.days.map((day) => day.sales), fill: true },
               { key: 'marketing', label: 'Marketing', color: DataColors.marketing, values: data.days.map((day) => day.marketing) },
-              { key: 'company', label: 'Company', color: DataColors.company, values: data.days.map((day) => day.company) },
             ]}
           />
         </>
@@ -493,7 +367,6 @@ export default function DashboardScreen() {
             [
               { key: 'sales', label: 'Sales', icon: ChartIcon, color: DataColors.sales, path: '/sales' },
               { key: 'marketing', label: 'Marketing', icon: MegaphoneIcon, color: DataColors.marketing, path: '/marketing' },
-              { key: 'company', label: 'Company', icon: BuildingIcon, color: DataColors.company, path: '/company' },
             ] as const
           ).map((department, index) => {
             const stats = data.departments[department.key];
@@ -527,100 +400,9 @@ export default function DashboardScreen() {
     </Card>
   );
 
-  const recent = (
-    <Card>
-      <SectionHeader title="Recent activity" action={<LinkButton label="View all" icon={ArrowIcon} onPress={() => go('/history')} />} />
-      {!data ? (
-        <SkeletonList rows={4} />
-      ) : unavailable('recent') && !data.recent.length ? (
-        <ErrorState message="Recent activity could not be loaded." onRetry={() => setAttempt((value) => value + 1)} />
-      ) : !data.recent.length ? (
-        <EmptyState
-          icon={ClockIcon}
-          title="No activity yet"
-          description="New leads, email duties, meetings and published posts appear here."
-          action={{ label: 'Open Sales', onPress: () => go('/sales') }}
-        />
-      ) : (
-        <View>
-          {data.recent.map((entry, index) => {
-            const kind = KIND_ICON[entry.kind];
-            return (
-              <ListRow
-                key={entry.id}
-                title={entry.label}
-                subtitle={`${entry.department} · ${relativeTime(entry.createdAt)}`}
-                leading={<IconTile icon={kind.icon} color={kind.color} size={36} />}
-                trailing={<StatusBadge label={entry.status} tone={toneFor(entry.status)} />}
-                onPress={() => go(entry.path)}
-                chevron={false}
-                divider={index < data.recent.length - 1}
-              />
-            );
-          })}
-        </View>
-      )}
-    </Card>
-  );
-
-  const nextUp = (
-    <Card>
-      <SectionHeader
-        title="What's next?"
-        subtitle="Team tasks assigned to you"
-        action={data && data.tasks.length ? <StatusBadge label={`${data.tasks.length} ${data.tasks.length === 1 ? 'task' : 'tasks'}`} dot={false} /> : undefined}
-      />
-      {!data ? (
-        <SkeletonList rows={2} />
-      ) : !data.tasks.length ? (
-        <EmptyState
-          icon={CheckIcon}
-          title="Nothing assigned to you"
-          description="Tasks your team assigns you in Company show up here."
-          action={{ label: 'Assign work', onPress: () => go('/company?tab=tasks') }}
-          compact
-        />
-      ) : (
-        <View style={styles.tasks}>
-          {data.tasks.map((task) => (
-            <View key={task.id} style={styles.task}>
-              <Pressable
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: false, busy: completing === task.id }}
-                accessibilityLabel={`Mark “${task.title}” as done`}
-                disabled={!!completing}
-                onPress={() => void completeTask(task.id)}
-                hitSlop={6}
-                style={({ hovered }) => [styles.taskCircle, transition, { borderColor: hovered ? theme.accentHover : theme.borderStrong }]}
-              >
-                {completing === task.id ? <View style={[styles.taskFill, { backgroundColor: theme.accent }]} /> : null}
-              </Pressable>
-              <Pressable accessibilityRole="link" onPress={() => go('/company?tab=tasks')} style={styles.taskText}>
-                <ThemedText type="small" numberOfLines={2}>
-                  {task.title}
-                </ThemedText>
-                <ThemedText type="caption" themeColor="textSecondary">
-                  {task.status === 'in_progress' ? 'In progress' : 'Open'}
-                  {task.due_at ? ` · due ${meetingTime(task.due_at)}` : ` · assigned ${relativeTime(task.created_at)}`}
-                </ThemedText>
-              </Pressable>
-            </View>
-          ))}
-        </View>
-      )}
-    </Card>
-  );
-
-  const ask = <AskSynqPanel />;
   const targets = <TargetsCard attempt={attempt} />;
-
-  const layout: ReactNode[][] =
-    columns === 3
-      ? [[chart, recent], [departments, targets], [ask, nextUp]]
-      : columns === 2
-        ? [[chart, recent], [ask, targets, departments, nextUp]]
-        : [[ask, chart, targets, nextUp, departments, recent]];
-  const flexes = columns === 3 ? [1.5, 1.15, 1] : [1.35, 1];
+  const layout: ReactNode[][] = columns === 1 ? [[departments, chart, targets]] : [[chart], [departments, targets]];
+  const flexes = [1.35, 1];
 
   return (
     <Page>
@@ -680,64 +462,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   quickLabel: { fontSize: 12.5, fontWeight: '500', textAlign: 'center' },
-  ask: {
-    gap: 14,
-    padding: 20,
-    borderRadius: Radius.card,
-    backgroundColor: '#141412',
-    borderWidth: 1,
-    borderColor: '#25241F',
-  },
-  askHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  askTitle: { flex: 1, gap: 2 },
-  askHeading: { color: '#FFFFFF', fontSize: 18, fontWeight: '700' },
-  askSub: { color: '#A9A59C', fontSize: 13 },
-  askExpand: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.12)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  askInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    padding: 5,
-    paddingLeft: 14,
-    borderRadius: Radius.control + 2,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: '#1D1D1A',
-  },
-  askInput: { flex: 1, minWidth: 0, height: 38, color: '#FFFFFF', fontSize: 14 },
-  askSend: { width: 36, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
-  askChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  askChip: {
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: Radius.control,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: '#1D1D1A',
-  },
-  askChipText: { color: '#E8E4DC', fontSize: 12.5, fontWeight: '500' },
-  askNote: { color: '#8C887F', fontSize: 12 },
-  tasks: { gap: 14 },
-  task: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  taskCircle: {
-    width: 22,
-    height: 22,
-    marginTop: 1,
-    borderRadius: 11,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  taskFill: { width: 12, height: 12, borderRadius: 6 },
-  taskText: { flex: 1, gap: 2 },
   targets: { gap: 14 },
   targetRow: { gap: 6 },
   targetHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },

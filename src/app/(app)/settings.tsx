@@ -5,6 +5,9 @@ import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent }
 import { DeleteAccountPanel } from '@/components/delete-account-panel';
 import {
   BuildingIcon,
+  ClockIcon,
+  CrownIcon,
+  PuzzleIcon,
   ChevronRightIcon,
   CreditCardIcon,
   ExternalLinkIcon,
@@ -16,6 +19,7 @@ import {
   MoonIcon,
   PaletteIcon,
   ShieldIcon,
+  SparkIcon,
   SunIcon,
   TrashIcon,
   UserIcon,
@@ -50,6 +54,7 @@ import {
   subscribeAppearance,
   type AppearancePreference,
 } from '@/lib/appearance';
+import { isAdmin } from '@/lib/admin';
 import { authErrorMessage } from '@/lib/auth';
 import { FEEDBACK_MAX, loadMyFeedback, sendFeedback, type MyFeedback } from '@/lib/feedback';
 import { supabase } from '@/lib/supabase';
@@ -127,6 +132,12 @@ export default function SettingsScreen() {
   const { session } = useSession();
   const { identity, refresh: refreshWorkspace } = useWorkspace();
   const params = useLocalSearchParams<{ section?: string }>();
+  const [canOpenControlCenter, setCanOpenControlCenter] = useState(false);
+  useEffect(() => {
+    let active = true;
+    isAdmin().then((allowed) => { if (active) setCanOpenControlCenter(allowed); }).catch(() => {});
+    return () => { active = false; };
+  }, [session?.user.id]);
   const appearance = useSyncExternalStore(subscribeAppearance, getAppearancePreference, getAppearancePreference);
 
   // Room for the section list beside the cards, then for two card columns.
@@ -374,7 +385,15 @@ export default function SettingsScreen() {
   const workspaceCard = (
     <View key="workspace" onLayout={(event) => onCardLayout('workspace', event)}>
       <Card>
-        <SectionHeader title="Workspace & Company" subtitle="The company you work in on Synq." />
+        <SectionHeader title="Workspace & Company" subtitle="Manage your company and workspace tools." />
+        <View style={[styles.list, { borderColor: theme.border }]}>
+          <ActionRow icon={SparkIcon} label="Ask Synq" onPress={() => router.push('/ai-mode')} />
+          <ActionRow icon={PuzzleIcon} label="Plugins" onPress={() => router.push('/plugins')} />
+          <ActionRow icon={ClockIcon} label="History" onPress={() => router.push('/history')} divider={canOpenControlCenter} />
+          {canOpenControlCenter ? (
+            <ActionRow icon={CrownIcon} label="Control Center" onPress={() => router.push('/ceo')} divider={false} />
+          ) : null}
+        </View>
         {membership ? (
           <>
             <View style={styles.identity}>
