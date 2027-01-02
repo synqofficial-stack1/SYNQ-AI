@@ -6,7 +6,7 @@ export default function AuthLayout() {
   const { session, isLoading } = useSession();
 
   if (!isLoading && session) {
-    return <Redirect href="/(app)" />;
+    return <Redirect href="/(app)/sales" />;
   }
 
   return <Stack screenOptions={{ headerShown: false }} />;

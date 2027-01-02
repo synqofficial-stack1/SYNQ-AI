@@ -1,16 +1,14 @@
 import { useEffect, type RefObject } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { BellIcon, ChevronDownIcon, MenuIcon, SearchIcon, SparkIcon } from '@/components/icons';
+import { BellIcon, ChevronDownIcon, MenuIcon, SearchIcon } from '@/components/icons';
 import { ThemedText } from '@/components/themed-text';
 import { Avatar, IconButton, transition, useBreakpoint } from '@/components/ui';
 import { Radius } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * The bar above every page: search, the assistant, notifications and the
- * account menu. It sits on the page colour with no border so it stays quiet;
- * the page title lives in each page's own header.
+ * Top bar above every MVP page: search, notifications, and the account menu.
  */
 export function TopBar({
   title,
@@ -18,7 +16,6 @@ export function TopBar({
   showMenuButton,
   onMenu,
   onOpenSearch,
-  onOpenAssistant,
   onOpenNotifications,
   hasNotifications,
   notificationsAnchor,
@@ -32,7 +29,6 @@ export function TopBar({
   showMenuButton: boolean;
   onMenu: () => void;
   onOpenSearch: () => void;
-  onOpenAssistant: () => void;
   onOpenNotifications: () => void;
   hasNotifications: boolean;
   notificationsAnchor: RefObject<View | null>;
@@ -43,12 +39,8 @@ export function TopBar({
 }) {
   const theme = useTheme();
   const { width } = useBreakpoint();
-  // On a phone there is room for the menu, one search button, the bell and a
-  // face — the search box and the name both have to go.
   const compact = width < 720;
 
-  // Ctrl/Cmd+K is a web affordance; a phone has no hardware keyboard to listen
-  // to, so the shortcut and its hint are both web-only.
   useEffect(() => {
     if (Platform.OS !== 'web') return;
     const onKeyDown = (event: KeyboardEvent) => {
@@ -91,7 +83,7 @@ export function TopBar({
         >
           <SearchIcon size={17} color={theme.textSecondary} />
           <Text numberOfLines={1} style={[styles.searchText, { color: theme.textSecondary }]}>
-            <Text style={{ color: theme.text, fontWeight: '500' }}>Search anything…</Text>
+            <Text style={{ color: theme.text, fontWeight: '500' }}>Jump to…</Text>
             {width >= 1100 ? <Text style={{ color: theme.textTertiary }}>{`  ${searchHint}`}</Text> : null}
           </Text>
           {Platform.OS === 'web' ? (
@@ -103,24 +95,6 @@ export function TopBar({
       )}
 
       <View style={styles.right}>
-        {compact ? (
-          <IconButton icon={SparkIcon} label="Ask Synq" onPress={onOpenAssistant} variant="outline" color={theme.accentText} />
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Ask Synq, your AI assistant"
-            onPress={onOpenAssistant}
-            style={({ hovered }) => [
-              styles.assistant,
-              transition,
-              { borderColor: theme.accentBorder, backgroundColor: hovered ? theme.accentSoft : theme.surface },
-            ]}
-          >
-            <SparkIcon size={16} color={theme.accentText} />
-            <Text style={[styles.assistantText, { color: theme.text }]}>Ask Synq</Text>
-          </Pressable>
-        )}
-
         <View ref={notificationsAnchor} collapsable={false}>
           <IconButton
             icon={BellIcon}
@@ -183,16 +157,6 @@ const styles = StyleSheet.create({
   kbd: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
   kbdText: { fontSize: 11.5, fontWeight: '500' },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8, marginLeft: 'auto' },
-  assistant: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 7,
-    height: 38,
-    paddingHorizontal: 14,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  assistantText: { fontSize: 14, fontWeight: '600' },
   user: {
     flexDirection: 'row',
     alignItems: 'center',

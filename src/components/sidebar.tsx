@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useGlobalSearchParams, usePathname } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { useEffect, useState, type ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -10,104 +10,60 @@ import {
   ChevronRightIcon,
   CrownIcon,
   GearIcon,
-  HomeIcon,
   MegaphoneIcon,
   type IconProps,
 } from '@/components/icons';
 import { Avatar, transition } from '@/components/ui';
 import { SidebarCollapsedWidth, SidebarColors, SidebarWidth } from '@/constants/theme';
 import { isAdmin } from '@/lib/admin';
-import { supabase } from '@/lib/supabase';
 
-// The global navigation: the main workspace departments. Company, Plugins,
-// History and Subscription live inside Settings (behind the gear beside the
-// person's name). Every entry opens a real page.
-//
-// The counts beside Sales and Marketing are live: meetings still to come, and
-// marketing drafts not yet published. A count of zero is not shown, so a badge
-// always means "something is waiting for you".
-//
-// The sidebar is near-black in both themes: it carries the brand, and the
-// yellow selection reads best against it.
+// Stripped MVP navigation: Sales (home), Marketing (coming next),
+// admin-only Control Center, and the Settings gear beside the profile row.
 
-// The cut-out mark, not the black card: the sidebar is already dark, so a tile
-// inside it would read as a box within a box.
 const MARK = require('../../assets/images/synq-mark.png');
 const MARK_ASPECT = 312 / 448;
-
 const VIOLET = '#A78BFA';
-
-type Badge = 'sales' | 'marketing';
 
 type NavEntry = {
   label: string;
   path: string;
   icon: ComponentType<IconProps>;
-  /** Other routes that belong to this item, e.g. a department's sub-pages. */
   matches?: (pathname: string) => boolean;
-  /** A short label shown on the item while it is the current page. */
   tag?: string;
-  badge?: Badge;
   iconColor?: string;
 };
 
 const DEPARTMENTS: NavEntry[] = [
-  { label: 'Dashboard', path: '/', icon: HomeIcon, tag: 'Home', matches: (p) => p === '/' },
   {
     label: 'Sales',
     path: '/sales',
     icon: ChartIcon,
-    badge: 'sales',
-    matches: (p) => ['/sales', '/import-leads', '/cold-call', '/follow-ups'].includes(p),
+    tag: 'Home',
+    matches: (p) => p === '/' || p === '/sales',
   },
-  { label: 'Marketing', path: '/marketing', icon: MegaphoneIcon, badge: 'marketing' },
+  {
+    label: 'Marketing',
+    path: '/marketing',
+    icon: MegaphoneIcon,
+  },
 ];
-
-const BADGE_LABEL: Record<Badge, (count: number) => string> = {
-  sales: (count) => `${count} upcoming ${count === 1 ? 'meeting' : 'meetings'}`,
-  marketing: (count) => `${count} unpublished ${count === 1 ? 'draft' : 'drafts'}`,
-};
-
-/** Counts for the badges. A failed count hides its badge rather than showing a wrong number. */
-async function loadBadgeCounts(): Promise<Record<Badge, number>> {
-  const [meetings, drafts] = await Promise.all([
-    // Only meetings this person organizes or attends are visible to them.
-    supabase.from('sales_meetings').select('id', { count: 'exact', head: true }).gt('starts_at', new Date().toISOString()),
-    // A draft stops counting once any destination has published it.
-    supabase.from('marketing_post_drafts').select('id, social_posts(status)').limit(500),
-  ]);
-  const unpublished = (drafts.data ?? []).filter(
-    (draft: { social_posts?: { status: string }[] | null }) => !(draft.social_posts ?? []).some((post) => post.status === 'posted'),
-  ).length;
-  return {
-    sales: meetings.error ? 0 : meetings.count ?? 0,
-    marketing: drafts.error ? 0 : unpublished,
-  };
-}
 
 function NavItem({
   entry,
   active,
   collapsed,
-  count,
   onPress,
-  role = 'link',
 }: {
   entry: NavEntry;
   active: boolean;
   collapsed: boolean;
-  count: number;
   onPress: () => void;
-  /** `button` for items that open a dialog rather than a page. */
-  role?: 'link' | 'button';
 }) {
   const Icon = entry.icon;
-  const badgeText = entry.badge && count > 0 ? (count > 99 ? '99+' : String(count)) : null;
-  const label = entry.badge && count > 0 ? `${entry.label}, ${BADGE_LABEL[entry.badge](count)}` : entry.label;
   return (
     <Pressable
-      accessibilityRole={role}
-      accessibilityLabel={label}
+      accessibilityRole="link"
+      accessibilityLabel={entry.label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={({ hovered, pressed }) => [
@@ -130,12 +86,14 @@ function NavItem({
           pointerEvents="none"
         />
       ) : null}
-      {/* The yellow edge marks "you are here" without relying on the fill alone. */}
       {active ? <View style={styles.activeEdge} /> : null}
       <Icon size={20} color={active ? SidebarColors.accent : entry.iconColor ?? SidebarColors.textSecondary} />
       {collapsed ? null : (
         <>
-          <Text numberOfLines={1} style={[styles.navLabel, { color: active ? SidebarColors.text : '#D6D3CC', fontWeight: active ? '700' : '500' }]}>
+          <Text
+            numberOfLines={1}
+            style={[styles.navLabel, { color: active ? SidebarColors.text : '#D6D3CC', fontWeight: active ? '700' : '500' }]}
+          >
             {entry.label}
           </Text>
           {active && entry.tag ? (
@@ -143,15 +101,9 @@ function NavItem({
               <Text style={styles.tagText}>{entry.tag}</Text>
             </View>
           ) : null}
-          {badgeText ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{badgeText}</Text>
-            </View>
-          ) : null}
           {active ? null : <ChevronRightIcon size={16} color="#77736B" />}
         </>
       )}
-      {collapsed && badgeText ? <View style={styles.badgeDot} /> : null}
     </Pressable>
   );
 }
@@ -165,16 +117,12 @@ export function Sidebar({
 }: {
   onNavigate?: () => void;
   collapsed?: boolean;
-  /** Absent in the phone drawer, which closes instead of collapsing. */
   onToggleCollapsed?: () => void;
   userName: string;
   userRole: string;
 }) {
   const pathname = usePathname();
-  const { department, ai } = useGlobalSearchParams<{ department?: string; ai?: string }>();
 
-  // Whether to offer the Control Center at all. Hiding it is a courtesy, not a
-  // lock: the route and its Edge Function both refuse a non-admin regardless.
   const [showControlCenter, setShowControlCenter] = useState(false);
   useEffect(() => {
     let live = true;
@@ -186,49 +134,16 @@ export function Sidebar({
     };
   }, []);
 
-  // Refreshed on every page change, which is when a lead or draft is most
-  // likely to have just been added or handled.
-  const [counts, setCounts] = useState<Record<Badge, number>>({ sales: 0, marketing: 0 });
-  useEffect(() => {
-    let live = true;
-    loadBadgeCounts()
-      .then((next) => {
-        if (live) setCounts(next);
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [pathname]);
-
   const go = (path: string) => {
-    const withAi = (pathname === '/ai-mode' || ai === '1') && path !== '/ai-mode';
-    const destination = withAi ? `${path}${path.includes('?') ? '&' : '?'}ai=1` : path;
-    router.push(destination as Parameters<typeof router.push>[0]);
+    router.push(path as Parameters<typeof router.push>[0]);
     onNavigate?.();
   };
 
-  const isActive = (entry: NavEntry) => {
-    if (pathname === '/ai-mode') {
-      return entry.path === (department === 'marketing' ? '/marketing' : department === 'sales' ? '/sales' : '/');
-    }
-    return entry.matches ? entry.matches(pathname) : pathname === entry.path;
-  };
+  const isActive = (entry: NavEntry) => (entry.matches ? entry.matches(pathname) : pathname === entry.path);
 
   const departments: NavEntry[] = showControlCenter
     ? [...DEPARTMENTS, { label: 'Control Center', path: '/ceo', icon: CrownIcon, iconColor: VIOLET }]
     : DEPARTMENTS;
-
-  const item = (entry: NavEntry) => (
-    <NavItem
-      key={entry.label}
-      entry={entry}
-      active={isActive(entry)}
-      collapsed={collapsed}
-      count={entry.badge ? counts[entry.badge] : 0}
-      onPress={() => go(entry.path)}
-    />
-  );
 
   const onSettings = pathname === '/settings';
 
@@ -239,13 +154,9 @@ export function Sidebar({
       style={[styles.sidebar, { width: collapsed ? SidebarCollapsedWidth : SidebarWidth }]}
     >
       <View style={[styles.brandRow, collapsed && styles.brandRowCollapsed]}>
-        <Pressable accessibilityRole="link" accessibilityLabel="Synq dashboard" onPress={() => go('/')} style={styles.brand}>
-          {/* The building mark is cut out onto transparency, so its windows show
-              the sidebar through them and it sits on the dark rail with no box. */}
+        <Pressable accessibilityRole="link" accessibilityLabel="Synq Sales" onPress={() => go('/sales')} style={styles.brand}>
           <Image source={MARK} style={collapsed ? styles.logo : styles.logoBeside} contentFit="contain" accessibilityLabel="" />
-          {collapsed ? null : (
-            <Text style={styles.wordmark}>Synq</Text>
-          )}
+          {collapsed ? null : <Text style={styles.wordmark}>Synq</Text>}
         </Pressable>
         {onToggleCollapsed ? (
           <Pressable
@@ -264,13 +175,22 @@ export function Sidebar({
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        <View style={styles.group}>{departments.map(item)}</View>
+        <View style={styles.group}>
+          {departments.map((entry) => (
+            <NavItem
+              key={entry.label}
+              entry={entry}
+              active={isActive(entry)}
+              collapsed={collapsed}
+              onPress={() => go(entry.path)}
+            />
+          ))}
+        </View>
       </ScrollView>
 
       <View style={[styles.profile, collapsed && styles.profileCollapsed]}>
         <View>
           <Avatar name={userName} size={collapsed ? 34 : 40} />
-          {/* Signed in: the dot is the session, not a presence system. */}
           <View style={[styles.online, collapsed && styles.onlineSmall]} accessibilityLabel="Signed in" />
         </View>
         {collapsed ? null : (
@@ -300,7 +220,6 @@ export function Sidebar({
           <GearIcon size={16} color={onSettings ? SidebarColors.accent : SidebarColors.textSecondary} />
         </Pressable>
       </View>
-
     </View>
   );
 }
@@ -319,7 +238,6 @@ const styles = StyleSheet.create({
   brandRowCollapsed: { flexDirection: 'column', gap: 12, paddingLeft: 0 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { height: 30, width: 30 * MARK_ASPECT },
-  // Sized to the wordmark's cap height plus its descender, so the two read as one lockup.
   logoBeside: { height: 34, width: 34 * MARK_ASPECT },
   wordmark: { color: SidebarColors.text, fontSize: 28, fontWeight: '700', letterSpacing: -0.8 },
   collapse: {
@@ -364,17 +282,6 @@ const styles = StyleSheet.create({
   navLabel: { flex: 1, fontSize: 14.5 },
   tag: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, backgroundColor: 'rgba(255, 212, 90, 0.18)' },
   tagText: { color: SidebarColors.accent, fontSize: 12, fontWeight: '700' },
-  badge: {
-    minWidth: 24,
-    height: 22,
-    paddingHorizontal: 7,
-    borderRadius: 11,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.1)',
-  },
-  badgeText: { color: SidebarColors.text, fontSize: 12, fontWeight: '700' },
-  badgeDot: { position: 'absolute', top: 9, right: 12, width: 7, height: 7, borderRadius: 4, backgroundColor: SidebarColors.accent },
   profile: {
     flexDirection: 'row',
     alignItems: 'center',

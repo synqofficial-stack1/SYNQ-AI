@@ -1,59 +1,42 @@
-import { router, useLocalSearchParams } from 'expo-router';
-import { useRef } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { router } from 'expo-router';
+import { ScrollView, StyleSheet } from 'react-native';
 
-import { DepartmentActivityChart } from '@/components/department-activity-chart';
-import { SparkIcon, VideoIcon } from '@/components/icons';
-import { MarketingPublisher } from '@/components/marketing-publisher';
-import { Button, PageHeader } from '@/components/ui';
+import { LinkIcon, MegaphoneIcon } from '@/components/icons';
+import { Button, Card, EmptyState, PageHeader } from '@/components/ui';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 
 export default function MarketingScreen() {
-  const { view } = useLocalSearchParams<{ view?: string }>();
-  const scrollRef = useRef<ScrollView>(null);
-  const publisherY = useRef<number | null>(null);
-  const jumped = useRef(false);
-
-  const toPublisher = () => {
-    if (publisherY.current !== null) scrollRef.current?.scrollTo({ y: Math.max(0, publisherY.current - 16), animated: true });
-  };
-
   return (
-    <ScrollView ref={scrollRef} contentContainerStyle={styles.content}>
+    <ScrollView contentContainerStyle={styles.content}>
       <PageHeader
         title="Marketing"
-        description="Brainstorm campaigns, create reels and publish them to your connected channels."
+        description="Coming next — Sales launches first."
         actions={
-          <>
-            <Button label="Create reel" icon={VideoIcon} onPress={toPublisher} />
-            <Button
-              label="Ask Marketing AI"
-              variant="primary"
-              icon={SparkIcon}
-              onPress={() => router.push('/marketing?ai=1&department=marketing' as Parameters<typeof router.push>[0])}
-            />
-          </>
+          <Button
+            label="Connect social platforms"
+            variant="primary"
+            icon={LinkIcon}
+            onPress={() => router.push('/settings?section=accounts' as Parameters<typeof router.push>[0])}
+          />
         }
       />
 
-      <DepartmentActivityChart department="marketing" />
-
-      {/* `/marketing?view=create` (the dashboard's "Create reel") lands on the publisher. */}
-      <View
-        onLayout={(event) => {
-          publisherY.current = event.nativeEvent.layout.y;
-          if (view === 'create' && !jumped.current) {
-            jumped.current = true;
-            setTimeout(toPublisher, 0);
-          }
-        }}
-      >
-        <MarketingPublisher />
-      </View>
+      <Card>
+        <EmptyState
+          icon={MegaphoneIcon}
+          title="Coming next — Sales launches first"
+          description="For the first beta we are focusing 100% on Google Maps lead discovery and WhatsApp outreach in Sales. You can already connect your social accounts via PlugKit in Settings so Marketing is ready when it rolls out."
+          action={{
+            label: 'Open PlugKit connector',
+            icon: LinkIcon,
+            onPress: () => router.push('/settings?section=accounts' as Parameters<typeof router.push>[0]),
+          }}
+        />
+      </Card>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: Spacing.four, padding: 28, width: '100%', maxWidth: MaxContentWidth + 160, alignSelf: 'center' },
+  content: { gap: Spacing.four, padding: 28, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
 });
