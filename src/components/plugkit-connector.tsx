@@ -52,7 +52,7 @@ export function PlugKitConnector() {
 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
-  const [configured, setConfigured] = useState<boolean>(true);
+  const [configured, setConfigured] = useState<boolean | null>(null);
   const [setupMessage, setSetupMessage] = useState<string | null>(null);
   const [accounts, setAccounts] = useState<PlugKitAccount[]>([]);
   const [error, setError] = useState('');
@@ -215,8 +215,18 @@ export function PlugKitConnector() {
               {featured ? <StatusBadge label="Sales MVP" tone="accent" dot={false} /> : null}
             </View>
             <StatusBadge
-              label={account ? (account.account_name ? `Connected · ${account.account_name}` : 'Connected') : configured ? 'Not connected' : 'Setup required'}
-              tone={account ? 'success' : configured ? 'neutral' : 'warning'}
+              label={
+                account
+                  ? account.account_name
+                    ? `Connected · ${account.account_name}`
+                    : 'Connected'
+                  : configured === null
+                    ? 'Checking…'
+                    : configured
+                      ? 'Not connected'
+                      : 'Setup required'
+              }
+              tone={account ? 'success' : configured === false ? 'warning' : 'neutral'}
             />
           </View>
         </View>
@@ -235,12 +245,12 @@ export function PlugKitConnector() {
             />
           ) : (
             <Button
-              label={configured ? `Connect ${platform.name}` : 'Connect (key needed)'}
+              label={configured === null ? 'Checking…' : configured ? `Connect ${platform.name}` : 'Connect (key needed)'}
               size="sm"
               variant={featured ? 'primary' : 'secondary'}
               icon={LinkIcon}
               loading={busy}
-              disabled={loading || !configured}
+              disabled={loading || configured !== true}
               onPress={() => void handleConnect(platform)}
             />
           )}
@@ -268,7 +278,11 @@ export function PlugKitConnector() {
           }
         />
 
-        {!configured ? (
+        {configured === null ? (
+          <ThemedText type="small" themeColor="textSecondary">
+            Checking PlugKit configuration…
+          </ThemedText>
+        ) : !configured ? (
           <InlineAlert
             tone="warning"
             title="PlugKit API key not configured yet"
